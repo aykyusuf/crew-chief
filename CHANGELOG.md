@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.3 (2026-11-21)
+- **No compaction talk while a subagent works.** The compaction question already waited for running subagents, but the note telling Claude the context was large went out anyway, so Claude told the user to run /compact by hand while an agent was still building (seen 2026-11-21). The note now waits until every subagent has finished, says not to tell the user to run /compact, and the checkpoint tool called while agents run answers that the question comes after they finish.
+
 ## 0.13.2 (2026-11-21)
 - **The saver stays on after the mod reloads mid-session.** The saver's mode (off, saver or ultra, and ultra's standing Opus yes) lived only in the mod's memory, so a reload of the module in the middle of a session (an update, `/reload-plugins`, the mod's runtime restarting) turned it off without a word while the person believed it on; Opus agents then ran at high (seen 2026-11-21). The mode is now stored with the session's saver memory in the plugin store and brought back before the next Agent call, subagent step or `/saver`; another session id still starts with the saver off.
 - **The UI model hint names the saver's ceiling.** The UI task hint's model table now says that with the saver on Opus runs at medium at most and Sonnet at high at most (ultra-saver: Sonnet high, no Opus), so the main session no longer picks opus/high from the table under the saver.

@@ -1151,6 +1151,7 @@ const RESULTS = {
   noted: 'Noted. The user will be asked about compaction after this turn finishes. Do not wait for an answer; carry on and finish the turn normally. Do not call this tool again.',
   notNeeded: 'Not needed yet. Keep working; crew-chief will say when to propose a compaction. If the user themselves asked for a compaction, call this tool again with user_requested: true.',
   busy: 'A compaction is already being arranged. Nothing more to do about it.',
+  agents: 'Noted. Subagents are still running, so the user is asked only after they have all finished (a compaction never runs while an agent works). Do not suggest /compact to the user in the meantime and do not call this tool again.',
 }
 
 function freshCompact(toolReady = false, directRefused = false) {
@@ -1323,11 +1324,14 @@ async function compactUpdate($, usage) {
 async function compactNudge($) {
   if (!ck.armed || ck.nudged || ck.never || ck.plan || ck.compacting || !ck.toolReady) return undefined
   if (await disabled($)) return undefined
+  // While a subagent works no compaction is offered, so no note either (a note then made Claude tell the user to
+  // run /compact by hand, seen 2026-11-21); it goes out on the first prompt after they have all finished.
+  if ((await runningAgents($)) > 0) return undefined
   ck.nudged = true
   const usage = await safe(() => $.session.usage(), undefined)
   const tokens = usage?.context?.tokens
   const name = `mcp__${$.plugin.name}__${TOOL_NAME}`
-  return `[crew-chief] The context is about ${tokensLabel(tokens)} tokens; quality and cost both get worse from here. At the next natural phase boundary (a task finished, tests passing, before starting an unrelated area; never in the middle of work) call the tool ${name} once with a one-line phase summary. It returns at once and the user is asked after your turn ends; do not wait for an answer and do not call it again.`
+  return `[crew-chief] The context is about ${tokensLabel(tokens)} tokens; quality and cost both get worse from here. At the next natural phase boundary (a task finished, tests passing, before starting an unrelated area; never in the middle of work) call the tool ${name} once with a one-line phase summary. It returns at once and the user is asked after your turn ends; do not wait for an answer and do not call it again. Do not tell the user to run /compact themselves.`
 }
 
 // ---- asking and planning --------------------------------------------------------------------
@@ -1868,6 +1872,7 @@ function registerCompact(on) {
     // The question waits for the end of this turn (compactTurnComplete): a tool that waited for the
     // person would hold the turn open.
     ck.wantAsk = { phase: clip(e.phase) }
+    if (!requested && (await runningAgents($)) > 0) return { result: RESULTS.agents }
     return { result: RESULTS.noted }
   })
 

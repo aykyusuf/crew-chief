@@ -2,6 +2,9 @@
 
 Türkçe notlar 0.3.0'dan başlar; öncesi için [CHANGELOG.md](CHANGELOG.md) (İngilizce). Bildirim Türkçe olduğunda "ne yeni" maddeleri buradan okunur; bu dosyada o sürümün bölümü yoksa İngilizce olanı gösterilir.
 
+## 0.13.3 (2026-11-21)
+- **Alt ajan çalışırken compact konuşulmaz.** Compact sorusu çalışan alt ajanları zaten bekliyordu, ama Claude'a bağlamın büyüdüğünü söyleyen not yine de gidiyordu; Claude da ajan hâlâ build alırken kullanıcıya elle /compact yazmasını söyledi (2026-11-21'de görüldü). Not artık bütün alt ajanlar bitene kadar bekliyor, kullanıcıya /compact yazmasını söylememesini belirtiyor; ajanlar çalışırken çağrılan checkpoint aracı da sorunun ajanlar bitince geleceğini söylüyor.
+
 ## 0.13.2 (2026-11-21)
 - **Mod oturum ortasında yeniden yüklense de saver açık kalır.** Saver'ın modu (kapalı, saver ya da ultra, bir de ultra'daki Opus onayı) yalnızca mod'un belleğinde tutuluyordu; oturum ortasında modülün yeniden yüklenmesi (güncelleme, `/reload-plugins`, mod çalışma ortamının yeniden başlaması) onu sessizce kapatıyordu, kullanıcı açık sanırken Opus ajanları high ile çalıştı (2026-11-21'de görüldü). Mod artık oturumun saver hafızasıyla plugin store'a yazılıyor ve sonraki Agent çağrısından, alt ajan adımından ya da `/saver`'dan önce geri getiriliyor; başka bir session id yine saver kapalı başlar.
 - **UI model ipucu saver tavanını söylüyor.** UI görevi ipucundaki model tablosu artık saver açıkken Opus'un en fazla medium, Sonnet'in en fazla high çalıştığını söylüyor (ultra saver: Sonnet high, Opus yok); ana oturum saver altında tablodan opus/high seçmiyor.

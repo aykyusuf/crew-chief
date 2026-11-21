@@ -1239,3 +1239,33 @@ test('direct call and /compact command both refused: one toast, the guard is let
   expect(s.toasts.some((t) => t.startsWith('Compaction started.'))).toBe(false)
   expect((await $.command.run({ command: 'crew-compact', args: '' })).text).not.toContain('already')
 })
+
+// While a subagent works no compaction is offered, so Claude is not told about the context either: the note
+// made Claude tell the user to run /compact by hand while an agent was still building (seen 2026-11-21).
+test('no context note while a subagent runs; it comes on the first prompt after they have finished', async ($, on) => {
+  const s = harness(on)
+  s.agents = ['running']
+  await start($)
+  await setTokens($, s, 260_000)
+  await prompt($)
+  expect(s.contexts.some((c: string) => c.includes('The context is about'))).toBe(false)
+  s.agents = ['completed']
+  await prompt($)
+  const notes = s.contexts.filter((c: string) => c.includes('The context is about'))
+  expect(notes.length).toBe(1)
+  expect(notes[0]).toContain('Do not tell the user to run /compact themselves')
+})
+
+test('the checkpoint tool called while a subagent runs says the question waits and not to suggest /compact', async ($, on) => {
+  const s = harness(on)
+  s.agents = ['running']
+  await start($)
+  await setTokens($, s, 260_000)
+  const r = await $.tool.call({ tool: TOOL, phase: 'x' })
+  expect(String(r.result)).toContain('Do not suggest /compact')
+  await askAtTurnEnd($, s)
+  expect(s.questions.length).toBe(0)
+  s.agents = []
+  await askAtTurnEnd($, s)
+  expect(s.questions.length).toBe(1)
+})
