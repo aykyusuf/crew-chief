@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2 (2026-11-21)
+- **The saver stays on after the mod reloads mid-session.** The saver's mode (off, saver or ultra, and ultra's standing Opus yes) lived only in the mod's memory, so a reload of the module in the middle of a session (an update, `/reload-plugins`, the mod's runtime restarting) turned it off without a word while the person believed it on; Opus agents then ran at high (seen 2026-11-21). The mode is now stored with the session's saver memory in the plugin store and brought back before the next Agent call, subagent step or `/saver`; another session id still starts with the saver off.
+- **The UI model hint names the saver's ceiling.** The UI task hint's model table now says that with the saver on Opus runs at medium at most and Sonnet at high at most (ultra-saver: Sonnet high, no Opus), so the main session no longer picks opus/high from the table under the saver.
+
 ## 0.13.1 (2026-11-21)
 - **Panel cats for the newer agents.** With `panel.style cat`, security-reviewer, ui-designer, ui-implementer, ui-scout, critic, researcher, verifier and ui-smoke get a look of their own instead of the plain cat (pill glasses and a coat with falling code, a beret and palette, a painter cap and brush, a safari hat and binoculars, a top hat, monocle and score card, a mortarboard with books, a check badge and a clipboard, a smoke puff and flashlight), each with its own motion; the capsule style wears the same hats. The first eight looks are unchanged.
 - **Night mode state lock is safe under load.** The lock is an atomic symlink naming its owner and is never broken while the owner lives, and the night guard retries an empty read before failing open (CI lost an update when a waiting writer broke the lock after a timeout).

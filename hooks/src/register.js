@@ -81,6 +81,8 @@ let saver = false
 let ultra = false // a mode of the saver: subagents stay off Opus (hooks/saver-logic.mjs ultraAgentCall)
 let ultraOpus = false // the person's standing yes to Opus for the session (/saver ultra opus on)
 let ultraToasted = false
+let modeDirty = false // a press of the saver word changed the mode; stored on the next tool call
+let modeSet = false // the saver's mode was set in this module's life (a stored mode then never overrides it)
 let pending = null
 let lastPromptAt = 0
 let lastCompleteAt = 0
@@ -102,6 +104,8 @@ function resetState() {
   saver = false
   ultra = false
   ultraOpus = false
+  modeSet = false
+  modeDirty = false
   ultraToasted = false
   open.saver = false
   pending = null
@@ -140,7 +144,15 @@ function askLoad($) {
       const stored = await $.store.get(ASK_STORE_PREFIX + sid)
       const back = askStateRestore(stored)
       // Kept from both: an answer given while the load was under way is not lost.
-      asks = { never: asks.never || back.never, windows: { ...back.windows, ...asks.windows } }
+      asks = { ...back, ...asks, never: asks.never || back.never, windows: { ...back.windows, ...asks.windows } }
+      // The saver's mode from before a module reload (the module's own flags start off on a reload).
+      if (!modeSet && back.mode !== undefined) {
+        saver = back.mode !== 'off'
+        ultra = back.mode === 'ultra'
+        ultraOpus = back.ultraOpus === true
+        asks.mode = back.mode
+        asks.ultraOpus = ultraOpus
+      }
       askSid = sid
       const now = await $.clock.now()
       for (const k of await $.store.keys()) {
@@ -161,6 +173,19 @@ async function askSave($) {
   } catch (err) {
     // Remembered for this module's lifetime only.
   }
+}
+
+// Sets the saver's mode and stores it with this session's saver memory, so a module reload brings it back.
+async function setMode($, on, isUltra, opus) {
+  saver = on
+  ultra = on && isUltra
+  ultraOpus = on && isUltra && opus
+  modeSet = true
+  modeDirty = false
+  await askLoad($)
+  asks.mode = !saver ? 'off' : ultra ? 'ultra' : 'saver'
+  asks.ultraOpus = ultraOpus
+  await askSave($)
 }
 
 async function askNever($, value) {
@@ -214,11 +239,10 @@ async function askUser($, hit) {
     // At night (hooks/src/night.js): the plain saver, never ultra (the user's rule).
     const answer = await askWithDeadline($, t(lang, 'ask', { window: windowName(lang, hit.kind), percent: hit.percent, reset }), answers, answers[2], card, { answer: answers[0] })
     if (answer === answers[0]) {
-      saver = true
+      await setMode($, true, false, false)
       $.ui.toast(t(lang, 'toast_saver_on'), { timeoutMs: 8000 })
     } else if (answer === answers[1]) {
-      saver = true
-      ultra = true
+      await setMode($, true, true, false)
       $.ui.toast(t(lang, 'toast_ultra_on'), { timeoutMs: 8000 })
     } else if (answer === answers[3]) {
       await askNever($, true)
@@ -423,10 +447,7 @@ export function register(on) {
       registered = await ownsSaver($)
     }
     // CREW_CHIEF_ULTRA=on starts the session in ultra-saver (for trying it in a scripted run; nothing turns it on by itself).
-    if (isEnvFlag(await $.env.get('CREW_CHIEF_ULTRA'))) {
-      saver = true
-      ultra = true
-    }
+    if (isEnvFlag(await $.env.get('CREW_CHIEF_ULTRA'))) await setMode($, true, true, false)
     await configSessionStart($)
     await compactSessionStart($)
     await tidySessionStart($)
@@ -515,6 +536,8 @@ export function register(on) {
       uiNoteMainStep(e)
     }
     await statsStepStart($, e)
+    // After a module reload the saver's flags start off: bring the session's stored mode back (once per module life).
+    await askLoad($)
     // Debug log only (claude --debug-file): what the host hands this hook for a subagent request.
     if (e.agentId !== undefined) {
       $.ui.log('saver: step agent=' + e.agentId + ' model=' + e.model + ' effort=' + String(e.effort) + ' saver=' + saver, { to: 'debug' })
@@ -561,6 +584,9 @@ export function register(on) {
     if (guard !== undefined && guard.deny !== undefined) return { deny: guard.deny }
     let request = e
     try {
+      // After a module reload the saver's flags start off: bring the session's stored mode back first.
+      if (modeDirty) await setMode($, saver, ultra, ultraOpus)
+      if (e.tool === 'Agent') await askLoad($)
       let plan
       if (ultra && e.tool === 'Agent') plan = ultraAgentCall(e, ultraOpus, await $.session.model())
       if (plan !== undefined) {
@@ -603,37 +629,32 @@ export function register(on) {
     if (!registered) registered = await ownsSaver($)
     if (!registered) return next(e)
     const word = String(e.args || '').trim().toLowerCase()
+    await askLoad($) // the mode from before a module reload, before it is read or changed
     const lang = await resolveLang($)
     if (word === 'on') {
       // From ultra, 'on' steps down to the normal saver (it read as "saver on" and changed nothing).
       const wasUltra = ultra
-      saver = true
-      ultra = false
-      ultraOpus = false
+      await setMode($, true, false, false)
       await askNever($, false)
       return { text: t(lang, wasUltra ? 'cmd_ultra_off' : 'cmd_on') }
     }
     if (word === 'off') {
-      saver = false
-      ultra = false
-      ultraOpus = false
+      await setMode($, false, false, false)
       await askNever($, true)
       return { text: t(lang, 'cmd_off') }
     }
     if (word === 'ultra' || word === 'ultra on') {
       const wasOn = saver
-      saver = true
-      ultra = true
+      await setMode($, true, true, ultraOpus)
       await askNever($, false)
       return { text: t(lang, 'cmd_ultra_on') + (wasOn ? '' : ' ' + t(lang, 'cmd_ultra_needs_saver')) }
     }
     if (word === 'ultra off') {
-      ultra = false
-      ultraOpus = false
+      await setMode($, saver, false, false)
       return { text: t(lang, 'cmd_ultra_off') }
     }
     if (word === 'ultra opus on' || word === 'ultra opus off') {
-      ultraOpus = word === 'ultra opus on'
+      await setMode($, saver, ultra, word === 'ultra opus on')
       return { text: t(lang, ultraOpus ? 'cmd_ultra_opus_on' : 'cmd_ultra_opus_off') }
     }
     if (word === '' || word === 'status') return { text: await statusText($) }
@@ -645,7 +666,10 @@ export function register(on) {
   registerCompact(on)
   // The saver word at the end of the Desktop status line: off -> saver -> ultra-saver -> off. A press does not
   // touch the "never ask" answer (that stays with /saver on|off and the question).
+  // The press has no $ of its own here: it flips the flags and marks the mode to be stored on the next tool call.
   registerUi(on, () => (ultra ? 'ultra' : saver), () => {
+    modeSet = true
+    modeDirty = true
     if (!saver) {
       saver = true
       return 'cmd_on'

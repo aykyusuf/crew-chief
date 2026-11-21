@@ -840,6 +840,7 @@ test('/saver ultra off keeps the normal saver; /saver off clears both; a new ses
   expect(s.agentCalls[1].model).toBeUndefined()
   await $.command.run({ command: 'saver', args: 'ultra' })
   await $.session.end({ sessionId: 's1', reason: 'clear' })
+  s.sid = 'sess-after-clear' // /clear starts a new session id
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   await agent($, { subagent_type: 'crew-chief:implementer-hard' })
   expect(s.agentCalls[2].model).toBeUndefined()
@@ -928,4 +929,50 @@ test('ultra: an approved Opus review keeps its effort at the step too, a non-ult
   await $.command.run({ command: 'saver', args: 'ultra off' })
   await step($, 'claude-opus-5-5', 'xhigh', 'a1')
   expect(s.efforts).toEqual(['xhigh', 'medium'])
+})
+
+// ---- the saver's mode survives a module reload (seen 2026-11-21: the mod restarted mid-session, its flag
+// went back to off, and Opus agents ran at high under a saver the person had turned on) -----------------
+
+test('a module reload in the same session keeps the saver on: an Opus agent call is still capped at medium', async ($, on) => {
+  const s = harness(on)
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await $.command.run({ command: 'saver', args: 'on' })
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' }) // the reload: fresh flags, same session id
+  await agent($, { subagent_type: 'crew-chief:ui-implementer', model: 'opus', effort: 'high' })
+  await agent($, { subagent_type: 'crew-chief:implementer-hard' })
+  expect(s.agentCalls.map((c: any) => [c.model, c.effort])).toEqual([['opus', 'medium'], [undefined, 'medium']])
+  expect((await $.command.run({ command: 'saver', args: 'status' })).text).toContain('saver ON')
+})
+
+test('a reload keeps ultra and its standing Opus yes; /saver off is kept too', async ($, on) => {
+  const s = harness(on)
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await $.command.run({ command: 'saver', args: 'ultra' })
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await agent($, { subagent_type: 'crew-chief:implementer-hard' })
+  expect(s.agentCalls.map((c: any) => [c.model, c.effort])).toEqual([['sonnet', 'high']])
+  await $.command.run({ command: 'saver', args: 'off' })
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await agent($, { subagent_type: 'crew-chief:ui-implementer', model: 'opus', effort: 'high' })
+  expect(s.agentCalls[1].effort).toBe('high')
+})
+
+test('the stored mode belongs to its session: another session id starts with the saver off', async ($, on) => {
+  const s = harness(on)
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await $.command.run({ command: 'saver', args: 'on' })
+  s.sid = 'sess-2'
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await agent($, { subagent_type: 'crew-chief:ui-implementer', model: 'opus', effort: 'high' })
+  expect(s.agentCalls[0].effort).toBe('high')
+})
+
+test('after a reload a running subagent\'s steps are capped again before any new Agent call', async ($, on) => {
+  const s = harness(on)
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await $.command.run({ command: 'saver', args: 'on' })
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await step($, 'claude-opus-5-5', 'high', 'a1')
+  expect(s.efforts).toEqual(['medium'])
 })

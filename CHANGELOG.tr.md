@@ -2,6 +2,10 @@
 
 Türkçe notlar 0.3.0'dan başlar; öncesi için [CHANGELOG.md](CHANGELOG.md) (İngilizce). Bildirim Türkçe olduğunda "ne yeni" maddeleri buradan okunur; bu dosyada o sürümün bölümü yoksa İngilizce olanı gösterilir.
 
+## 0.13.2 (2026-11-21)
+- **Mod oturum ortasında yeniden yüklense de saver açık kalır.** Saver'ın modu (kapalı, saver ya da ultra, bir de ultra'daki Opus onayı) yalnızca mod'un belleğinde tutuluyordu; oturum ortasında modülün yeniden yüklenmesi (güncelleme, `/reload-plugins`, mod çalışma ortamının yeniden başlaması) onu sessizce kapatıyordu, kullanıcı açık sanırken Opus ajanları high ile çalıştı (2026-11-21'de görüldü). Mod artık oturumun saver hafızasıyla plugin store'a yazılıyor ve sonraki Agent çağrısından, alt ajan adımından ya da `/saver`'dan önce geri getiriliyor; başka bir session id yine saver kapalı başlar.
+- **UI model ipucu saver tavanını söylüyor.** UI görevi ipucundaki model tablosu artık saver açıkken Opus'un en fazla medium, Sonnet'in en fazla high çalıştığını söylüyor (ultra saver: Sonnet high, Opus yok); ana oturum saver altında tablodan opus/high seçmiyor.
+
 ## 0.13.1 (2026-11-21)
 - **Yeni ajanlar için panel kedileri.** `panel.style cat` açıkken security-reviewer, ui-designer, ui-implementer, ui-scout, critic, researcher, verifier ve ui-smoke düz kedi yerine kendi görünümüyle çıkar (hap gözlük ve yağan kodlu ceket, bere ve palet, boyacı şapkası ve fırça, safari şapkası ve dürbün, silindir şapka, monokl ve puan kartı, kep ve kitaplar, tik rozeti ve pano, duman bulutu ve fener), her birinin kendi hareketi var; capsule stili de aynı şapkaları takar. İlk sekiz görünüm değişmedi.
 - **Gece modu kilidi yük altında güvenli.** Kilit sahibini gösteren atomik bir symlink; sahibi yaşarken asla kırılmaz, gece guard'ı da boş bir okumayı fail-open'dan önce yeniden dener (CI'da bekleyen bir yazıcı zaman aşımında kilidi kırınca bir güncelleme kaybolmuştu).

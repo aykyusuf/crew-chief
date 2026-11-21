@@ -92,7 +92,8 @@ ui_models_short() {
     select(.models != null) | .models as $m
     | "Pass `model` and `effort` on every UI Agent call: "
       + ([$m.rules | to_entries[] | select(.key | startswith("_") | not) | .value | select(.short != null) | .short + " " + .model + "/" + .effort] | join("; "))
-      + ". Never: " + ($m.never | join("; ")) + "."' 2>/dev/null
+      + ". Never: " + ($m.never | join("; ")) + "."
+      + (if ($m.saver | type) == "string" then " " + $m.saver else "" end)' 2>/dev/null
 }
 
 ui_motion_text() {

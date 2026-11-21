@@ -116,6 +116,7 @@
       "effort above high on any UI call",
       "a Fable model unless the user asked for Fable"
     ],
+    "saver": "Saver on (/saver status): opus medium at most, sonnet high at most; ultra-saver: sonnet high, no opus.",
     "designer": {
       "agent": "crew-chief:ui-designer",
       "when": "3 or more screens, a new site or a redesign",

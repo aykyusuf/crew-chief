@@ -54,6 +54,14 @@ export function askStateRestore(value) {
   const state = askStateNew()
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return state
   state.never = value.never === true
+  // The saver's mode for the session ('off', 'saver' or 'ultra') and the standing yes to Opus under ultra: kept
+  // here so a module reload in the middle of a session does not quietly turn the saver off (seen 2026-11-21:
+  // the mod restarted, its in-memory flag went back to off, and Opus agents ran at high under a saver the
+  // person had turned on).
+  if (value.mode === 'off' || value.mode === 'saver' || value.mode === 'ultra') {
+    state.mode = value.mode
+    state.ultraOpus = value.mode === 'ultra' && value.ultraOpus === true
+  }
   const windows = value.windows !== null && typeof value.windows === 'object' ? value.windows : {}
   for (const [kind, w] of Object.entries(windows)) {
     if (w === null || typeof w !== 'object') continue
