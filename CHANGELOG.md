@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.2 (2026-12-16)
+- The read-only guard resolves missing directories even when basename is unavailable.
+
 ## 0.14.1 (2026-12-16)
 - Bridge refreshes incoming messages while you type in Codex 0.4.2. Confirmed LAN sends skip the remote sync wait. The Claude monitor retries LAN failures after five seconds.
 

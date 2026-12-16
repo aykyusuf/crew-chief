@@ -337,10 +337,11 @@ resolve_path() {
   case "$_p" in *'$'*|*'~'*) echo VAR; return ;; esac
   case "$_p" in /*) ;; *) _b=$(field cwd); [ -n "$_b" ] || _b=${CLAUDE_PROJECT_DIR:-$PWD}; _p="$_b/$_p" ;; esac
   _d=$(dirname "$_p")
-  _n=$(basename "$_p")
+  _n=${_p%/}
+  _n=${_n##*/}
   _rest=
   while [ ! -d "$_d" ] && [ "$_d" != / ]; do
-    _rest="/$(basename "$_d")$_rest"
+    _rest="/${_d##*/}$_rest"
     _d=$(dirname "$_d")
   done
   case "$_rest" in */..|*/../*) echo DOTS; return ;; esac

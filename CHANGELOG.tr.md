@@ -2,6 +2,9 @@
 
 Türkçe notlar 0.3.0'dan başlar; öncesi için [CHANGELOG.md](CHANGELOG.md) (İngilizce). Bildirim Türkçe olduğunda "ne yeni" maddeleri buradan okunur; bu dosyada o sürümün bölümü yoksa İngilizce olanı gösterilir.
 
+## 0.14.2 (2026-12-16)
+- Salt okunur ajan denetimi, basename bulunmadığında da henüz oluşmamış dizinlerin yollarını çözümler.
+
 ## 0.14.1 (2026-12-16)
 - Codex 0.4.2 panelinde yazarken gelen mesajlar görünür. Yerel ağda teslim onayı alınca uzak eşitleme beklenmez. Claude izleyicisi LAN hatasından beş saniye sonra yeniden dener.
 

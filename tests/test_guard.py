@@ -418,6 +418,7 @@ def readonly_launch_cases(failures):
         "shortcuts run Something",
         "sh -c 'open -a Terminal'",
         "bash /tmp/crew-chief-reports/x.sh",
+        "bash /opt/crew-test-nonexistent/crew-chief-reports/x.sh",
         f"bash {rd}/x.sh",
         f"sh {rd}/x.sh",
         f"zsh {rd}/x.sh",
