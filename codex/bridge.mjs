@@ -354,7 +354,7 @@ async function poll(dir) {
       delay = state.transport==='lan' ? 3000 : 30000
     } catch {
       console.error('Bridge sync failed, retrying')
-      delay = Math.min(delay*2,300000)
+      delay = state.transport==='lan' ? 5000 : Math.min(delay*2,60000)
     }
     await sleep(delay)
   }

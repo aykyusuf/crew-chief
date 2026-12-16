@@ -103,7 +103,9 @@ export async function automatic(cwd,agent,sessionId,action='status',args={}) {
     check(state.messages.some(m=>m.id===args.id&&m.peerKey===args.key&&m.from!==cfg.device))
   }
   const result=await lanBridge(dir,op,{key:args.key,text:args.text,id:args.id,active:()=>valid(file,cfg)})
-  const extra=op==='status'?{}:await relay(dir,info,cfg,active,op!=='sync')
+  // An acknowledged LAN delivery needs no synchronous relay round trip.
+  const delivered = result.id && result.messages.some(m=>m.id===result.id && !m.pending)
+  const extra=op==='status'||delivered ? {} : await relay(dir,info,cfg,active,op!=='sync')
   check(active())
   const panel=await lanBridge(dir,'status')
   return {...base,...panel,offline:result.offline,started:true,github:cfg.github,issue:cfg.issue||cfg.resolvedIssue,...extra,id:result.id}
@@ -151,7 +153,7 @@ export async function follow(cwd,agent,sessionId,onEvent=()=>{}) {
       }
     }catch{/* next tick retries transient errors */}finally{busy=false}
   }
-  heartbeat=setInterval(tick,5000)
+  heartbeat=setInterval(tick,3000)
   await tick()
   return {stop,active,listening:()=>!!close && !stopped}
 }

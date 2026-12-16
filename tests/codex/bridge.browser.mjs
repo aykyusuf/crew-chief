@@ -163,6 +163,10 @@ test('automatic sessions require consent and target a paired peer',async()=>{
     await frame.getByText('GitHub ile bulmayı aç').waitFor({state:'detached'})
     assert.equal(calls.at(-1).github,true)
     await frame.getByPlaceholder('Bu oturuma mesaj').fill('Taslak korunmalı')
+    auto={...auto,messages:[{from:'PC',id:'answer',text:'Anında yanıt',peerKey:'peer-key'}]}
+    await frame.getByText('Anında yanıt').waitFor({timeout:6500})
+    assert.equal(await frame.getByPlaceholder('Bu oturuma mesaj').evaluate(i=>i===document.activeElement),true)
+    assert.equal(await frame.getByPlaceholder('Bu oturuma mesaj').inputValue(),'Taslak korunmalı')
     await frame.getByRole('button',{name:'Şimdi yenile'}).click()
     await page.waitForTimeout(100)
     assert.equal(await frame.getByPlaceholder('Bu oturuma mesaj').inputValue(),'Taslak korunmalı')

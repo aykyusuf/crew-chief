@@ -251,7 +251,7 @@ el('expand').onclick=async()=>{
 async function init() {
   portrait(el('welcome'),'scanner','welcome')
   try {
-    const result=await rpc('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'crew-chief',version:'0.4.1'},appCapabilities:{}})
+    const result=await rpc('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'crew-chief',version:'0.4.2'},appCapabilities:{}})
     post({method:'ui/notifications/initialized',params:{}})
     displayMode(result?.hostContext?.displayMode)
     await invoke('crew_current')
@@ -263,7 +263,7 @@ async function init() {
 }
 
 
-let bridgeData=null, bridgeBusy=false, bridgeAdvancedOpen=false
+let bridgeData=null, bridgeBusy=false, bridgeAdvancedOpen=false, bridgeReading=false, bridgeRevision=0
 function renderBridge() {
   const target=el('bridgeContent')
   const drafts=new Map([...target.querySelectorAll('input:not([type=checkbox]),textarea')].map(input=>[input.dataset.draftKey || input.getAttribute('aria-label') || input.placeholder || input.name,input.value]))
@@ -447,6 +447,7 @@ function renderLegacyBridge(target) {
 async function bridgeCall(action,args={}) {
   if (!ticket || bridgeBusy) return
   const current=ticket
+  ++bridgeRevision
   bridgeBusy=true
   el('bridgeSync').disabled=true
   el('bridgeForm').querySelector('button').disabled=true
@@ -627,4 +628,36 @@ setInterval(()=>{
 },1000)
 init()
 
-setInterval(()=>{if(page==='bridge' && bridgeData?.auto?.started && !bridgeBusy && !el('bridgeContent').contains(document.activeElement)) bridgeCall('autoSync')},10000)
+// The server watcher handles LAN and remote sync. Reading local state must
+// never lock the composer or overwrite a newer manual action.
+async function refreshInbox() {
+  if (document.hidden || !ticket || page!=='bridge' || !bridgeData?.auto?.started || bridgeBusy || bridgeReading) return
+  const current=ticket, revision=bridgeRevision
+  bridgeReading=true
+  try {
+    const reply=await rpc('tools/call',{name:'crew_bridge',arguments:{ticket:current,action:'status'}})
+    const auto=reply?._meta?.crew?.auto
+    if (!auto || page!=='bridge' || ticket!==current || revision!==bridgeRevision || bridgeBusy) return
+    const visible=a=>JSON.stringify([a.started,a.github,a.offline,a.messages,a.peers?.map(({lastSeen,...peer})=>peer)])
+    if (visible(auto)===visible(bridgeData.auto)) return
+    const target=el('bridgeContent'), old=target.firstElementChild
+    const next=node('div')
+    renderAutoBridge(next,auto)
+    const fresh=next.firstElementChild
+    // Keep the original forms, selection and unsent text when new messages arrive.
+    const focus=document.activeElement
+    const drafts=new Map([...old.querySelectorAll('input[data-draft-key]')].map(i=>[i.dataset.draftKey,i]))
+    for (const input of fresh.querySelectorAll('input[data-draft-key]')) {
+      const prior=drafts.get(input.dataset.draftKey)
+      if (prior) input.form.replaceWith(prior.form)
+    }
+    const consent=old.querySelector('input[type=checkbox]')
+    if(consent && fresh.querySelector('input[type=checkbox]')) fresh.querySelector('input[type=checkbox]').checked=consent.checked
+    old.replaceWith(fresh)
+    bridgeData.auto=auto
+    if (fresh.contains(focus)) focus.focus({preventScroll:true})
+  } catch { /* Retry on the next local read. Manual actions report their own errors. */ }
+  finally { bridgeReading=false }
+}
+setInterval(refreshInbox,3000)
+document.addEventListener('visibilitychange',refreshInbox)

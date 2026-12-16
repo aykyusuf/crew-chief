@@ -149,7 +149,7 @@ function handle(method, params) {
       return {
         protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(params.protocolVersion)
           ? params.protocolVersion : '2025-11-25',
-        capabilities: { tools: {}, resources: {} }, serverInfo: { name: 'crew-chief', version: '0.4.1' },
+        capabilities: { tools: {}, resources: {} }, serverInfo: { name: 'crew-chief', version: '0.4.2' },
       }
     case 'ping': return {}
     case 'tools/list': return { tools }

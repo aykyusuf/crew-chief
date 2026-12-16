@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.1 (2026-12-16)
+- Bridge refreshes incoming messages while you type in Codex 0.4.2. Confirmed LAN sends skip the remote sync wait. The Claude monitor retries LAN failures after five seconds.
+
 ## 0.14.0 (2026-12-16)
 - **Crew Bridge** connects approved sessions on the same project. LAN discovery retries once and the Codex panel reports listener failures. See [Bridge](docs/bridge.md).
 - **Codex 0.4.1** adds a separate local plugin with chat-specific routing, activity and quota views. Claude Code gets a settings pane and terminal mascot options.

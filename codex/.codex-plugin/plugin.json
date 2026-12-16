@@ -1,6 +1,6 @@
 {
   "name": "crew-chief",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Route independent Codex tasks by difficulty. Local agent activity and per-chat Saver controls.",
   "skills": "./skills/",
   "hooks": "./hooks.json",

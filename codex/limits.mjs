@@ -56,7 +56,7 @@ function query() {
       } else if (message.id === 2) finish(message.result)
       else if (message.id === 1 && message.error) finish()
     })
-    send({ id:1, method:'initialize', params:{ clientInfo:{ name:'crew_panel', version:'0.4.1' } } })
+    send({ id:1, method:'initialize', params:{ clientInfo:{ name:'crew_panel', version:'0.4.2' } } })
   })
 }
 

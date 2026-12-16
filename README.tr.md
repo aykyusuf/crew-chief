@@ -6,7 +6,7 @@ Crew Chief, bağımsız alt görevler için model ve efor seçimine yardımcı o
 
 ## Codex App
 
-[Codex eklentisi](codex/) (v0.4.1) yerel Codex profilindeki tüm projelerde çalışır. Panelde alt ajanların durumunu, bildirilen token sayılarını ve kalan hesap limitlerini görebilirsin. Panel ve hook’lar için eklentiyi Codex CLI ile kur. Node.js 22 ve eklenti hook’larını destekleyen bir Codex sürümü gerekir.
+[Codex eklentisi](codex/) (v0.4.2) yerel Codex profilindeki tüm projelerde çalışır. Panelde alt ajanların durumunu, bildirilen token sayılarını ve kalan hesap limitlerini görebilirsin. Panel ve hook’lar için eklentiyi Codex CLI ile kur. Node.js 22 ve eklenti hook’larını destekleyen bir Codex sürümü gerekir.
 
 `main` dalında, depo kökünden şu komutları çalıştır.
 

@@ -2,6 +2,9 @@
 
 Türkçe notlar 0.3.0'dan başlar; öncesi için [CHANGELOG.md](CHANGELOG.md) (İngilizce). Bildirim Türkçe olduğunda "ne yeni" maddeleri buradan okunur; bu dosyada o sürümün bölümü yoksa İngilizce olanı gösterilir.
 
+## 0.14.1 (2026-12-16)
+- Codex 0.4.2 panelinde yazarken gelen mesajlar görünür. Yerel ağda teslim onayı alınca uzak eşitleme beklenmez. Claude izleyicisi LAN hatasından beş saniye sonra yeniden dener.
+
 ## 0.14.0 (2026-12-16)
 - **Crew Bridge** aynı projedeki onaylı oturumları bağlar. LAN keşfi bir kez daha denenir. Codex paneli dinleyici hatalarını gösterir. [Bridge rehberi](docs/bridge.tr.md)
 - **Codex 0.4.1** ayrı bir eklentiyle sohbete özel yönlendirme, ajan ve limit takibi sunar. Claude Code’a ayar paneli ve terminal maskotu seçenekleri eklendi.

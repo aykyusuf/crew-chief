@@ -6,7 +6,7 @@ Crew Chief helps you choose a model and reasoning effort for independent subtask
 
 ## Codex App
 
-The [Codex plugin](codex/) (v0.4.1) runs across projects in your local Codex profile. It shows subagent activity, reported token counts and remaining account limits. For the panel and hooks, install the plugin with the Codex CLI. You need Node.js 22 and a Codex version that supports plugin hooks.
+The [Codex plugin](codex/) (v0.4.2) runs across projects in your local Codex profile. It shows subagent activity, reported token counts and remaining account limits. For the panel and hooks, install the plugin with the Codex CLI. You need Node.js 22 and a Codex version that supports plugin hooks.
 
 Run these commands from the repository root on the `main` branch.
 
