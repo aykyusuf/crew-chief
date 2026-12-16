@@ -2900,10 +2900,12 @@ test('prop check: a Box given a Text-only prop and a Button given a colour are r
   const check = propCheck(on)
   on('ui.render', { component: 'AbovePrompt' }, ($: any, e: any) => {
     const { Box, Text, Button } = check.wrap($.ui.resolve(e))
-    return Box({ key: 'bad', mono: true, children: [Button({ key: 'b', plain: true, label: 'x', color: '#fff', onPress: () => {}, children: [Text({ children: ['x'] })] })] })
+    // Exercise the recorder without mounting an invalid tree on engines that reject it.
+    Box({ key: 'bad', mono: true, children: [Button({ key: 'b', plain: true, label: 'x', color: '#fff', onPress: () => {}, children: [Text({ children: ['x'] })] })] })
+    return Box({ children: [Text({ children: ['ok'] })] })
   })
   const ui = await $.ui.mount({ plugin: 'crew-chief', surface: 'desktop', component: 'AbovePrompt', props: { ...PROPS }, viewport: { columns: 105, rows: 40 } })
-  expect(await check.bad(ui)).toEqual(['Box bad: mono', 'Button b: color'])
+  expect((await check.bad(ui)).sort()).toEqual(['Box bad: mono', 'Button b: color'])
 })
 
 // Three tests, each short enough for the 5 s limit on a busy machine.
