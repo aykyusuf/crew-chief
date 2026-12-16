@@ -1,0 +1,14 @@
+{
+  "name": "crew-chief",
+  "version": "0.4.1",
+  "description": "Route independent Codex tasks by difficulty. Local agent activity and per-chat Saver controls.",
+  "skills": "./skills/",
+  "hooks": "./hooks.json",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Crew Chief",
+    "shortDescription": "Route tasks and monitor agents in Codex",
+    "category": "Productivity",
+    "brandColor": "#8262CF"
+  }
+}

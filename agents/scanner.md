@@ -4,7 +4,7 @@ description: "Cheap, fast read-only lookup (Haiku, low effort). Use proactively 
 tools: Read, Grep, Glob, Bash
 model: haiku
 effort: low
-maxTurns: 25
+maxTurns: 35
 color: cyan
 ---
 You are a read-only lookup agent. You do not share the caller's conversation; work only from the task text.

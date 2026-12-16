@@ -1,6 +1,6 @@
 ---
 name: crew-night
-description: "Night mode: Claude keeps working unattended until a deadline the user sets, after one up-front interview. Analyses the project, asks every critical question at the start (scope, goal, deadline, git policy for this night, forbidden commands, decision rights), closes unanswered questions after 20 minutes, then works without asking: small decisions are taken and logged, blocked items are parked, irreversible or outward actions are never taken. At the deadline it stops by itself and writes a report. Use when the user runs /crew-chief:crew-night or asks to work through the night or until a time. Main session only."
+description: "Night mode: Claude works unattended until a deadline the user sets, after one up-front interview that settles scope, goal, deadline, git policy, forbidden commands and decision rights. Unanswered questions close after 20 minutes and are parked; irreversible or outward actions are never taken. At the deadline it stops by itself and writes a report. Use when the user runs /crew-chief:crew-night or asks to work through the night or until a time. Main session only."
 argument-hint: "[until 07:00 | for 8h | dry-run | resume | status | off]"
 disable-model-invocation: true
 ---
@@ -37,3 +37,14 @@ An answer that starts with `NO_ANSWER:` (the plugin closed the question after 20
 **5. Work loop** (start in the same turn). When you are waiting with nothing to do (a subagent or a long build runs elsewhere), wait inside one Bash call (`perl -e 'select(undef,undef,undef,240)'`) instead of ending turn after turn: each early stop costs a hook round. Read `night-policy.md` once now and follow it all night. For each task: `NS task <id> --session ${CLAUDE_SESSION_ID}`, do it, run its check, commit if the git policy says so, log decisions in DECISIONS.md, move on. A hook may stop you from ending your turn before the deadline: that is the night continuing; read its reason and carry on. A denied command or question is final: do not work around it; park and move on. Never ask the user anything after arming: write the question into QUESTIONS.md with two options and your recommendation, and continue with other work.
 
 **6. Wrap-up** (30 minutes before the deadline the Stop hook switches to wrap-up, or earlier when the scope is done or a limit stop came): finish or cleanly park the current task, no new tasks. Early finish: run the tests, have `crew-chief:reviewer` review `git diff <startSha>..HEAD`, update docs and the handoff files. Write `night/<sid8>/REPORT.md` from `night-report.md` (merge DECISIONS.md and the plugin's own lines from events.log), then run `NS done --session ${CLAUDE_SESSION_ID}` and remove the NIGHT line from STATUS.md Constraints.
+
+**If something fails.**
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `NS open` does not print `night opening` | `jq` is missing (the state script needs it) or the script reported an error | Say why in one line and stop; do not ask any question without it, because nothing would close it |
+| A question comes back as `NO_ANSWER:` | Nobody answered in 20 minutes | Park that item in QUESTIONS.md; with no scope or deadline answer, run `NS stop --reason no-answer` and write the "no instructions received" report |
+| The Stop hook keeps you going before the deadline | The night is still running | Read the reason and carry on; if nothing is left to do, wait inside one Bash call (step 5) |
+| A command or question is denied | The night guard or the forbidden list | Final: park the item with its prepared command in QUESTIONS.md and move on |
+| `NS arm` prints a caffeinate warning (macOS) | Nothing keeps the Mac awake | Tell the user once in the contract summary; keep working |
+| `resume` says `no night to resume here` or `several nights can be resumed` | No unfinished night before its deadline, or more than one | Say so; for several, rerun with `--from <sid8>` (see `night/SUMMARY.md`); for none, start a new night |

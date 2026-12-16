@@ -9,6 +9,7 @@
 //     same suppression rules as the shell. The question has a deadline: unanswered counts as Later;
 //   - Set up submits one prompt that runs the crew-chief:crew-handoff skill; the user already said yes.
 // The question runs detached: it never holds up the session start or the person's first prompt.
+import { nowMs } from './config.mjs'
 import { askWithDeadline } from './ask.mjs'
 import { nightQuietNow, nightSkipped } from './night.mjs'
 import { resolveLang } from './lang.mjs'
@@ -77,7 +78,7 @@ export async function handoffOfferMarker($) {
     if ((await hoTry(() => $.env.get('CREW_CHIEF_HANDOFF_OFFER'), undefined)) === 'off') return
     const dir = await hoDataDir($)
     if (dir === undefined) return
-    const sec = Math.floor((await $.clock.now()) / 1000)
+    const sec = Math.floor((await nowMs($)) / 1000)
     await $.fs.write(`${dir}/${MARKER_FILE}`, `${sec}\n`)
   } catch (err) {
     // The shell's line then offers as before.
@@ -126,7 +127,7 @@ async function hoHasHandoffFiles($, proj) {
 
 async function hoRecordAnswer($, dir, proj, answer) {
   const file = `${dir}/${OFFERS_FILE}`
-  const sec = Math.floor((await $.clock.now()) / 1000)
+  const sec = Math.floor((await nowMs($)) / 1000)
   let existing = ''
   if (await hoTry(() => $.fs.exists(file), false)) {
     // A file that is there but cannot be read is left alone: writing would erase every other project's record.
@@ -161,7 +162,7 @@ async function handoffOfferRun($, e) {
   const claudeMd = await hoTry(() => $.fs.read(`${proj}/CLAUDE.md`), '')
   if (hasHandoffBlock(claudeMd)) return
   const tsv = (await hoTry(() => $.fs.exists(`${dir}/${OFFERS_FILE}`), false)) ? await hoTry(() => $.fs.read(`${dir}/${OFFERS_FILE}`), '') : ''
-  const nowSec = Math.floor((await $.clock.now()) / 1000)
+  const nowSec = Math.floor((await nowMs($)) / 1000)
   if (recordSilences(lastRecord(tsv, proj), nowSec)) return
 
   if (!(await hoInteractive($, e))) return

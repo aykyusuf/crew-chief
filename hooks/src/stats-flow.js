@@ -9,6 +9,7 @@
 //                  The cache lifetime is learned from the usage numbers (see report-logic.mjs); until an
 //                  expiry has been seen nothing is warned. CREW_CHIEF_CACHE_HINT=off turns it off.
 // Nothing is written outside the plugin's store (the learned gap lengths). Nothing leaves the machine.
+import { nowMs } from './config.mjs'
 import { resolveLang } from './lang.mjs'
 import { formatDuration } from './saver-logic.mjs'
 import { t, unitsFor } from './saver-i18n.mjs'
@@ -68,7 +69,7 @@ export function statsNoteBoundary() {
 // Before a request goes out: how long the main conversation sat idle since its last one.
 export async function statsStepStart($, e) {
   if (e.agentId !== undefined) return
-  const now = await $.clock.now()
+  const now = await nowMs($)
   sf.stepGap = sf.lastMainEndAt === undefined ? undefined : now - sf.lastMainEndAt
 }
 
@@ -78,7 +79,7 @@ export async function statsStepEnd($, e, result) {
     const main = e.agentId === undefined
     const usage = result?.usage ?? undefined
     const family = modelFamily(usage?.model ?? e.model)
-    const now = await $.clock.now()
+    const now = await nowMs($)
     const cost = await safe(() => $.session.usage(), undefined)
     const usd = cost?.cost?.usd
     // The total starts at 0 and falls back to 0 after /clear: a drop means a freshStats total, all of it new.
@@ -113,7 +114,7 @@ export async function cacheOnPrompt($) {
   try {
     if ((await safe(() => $.env.get('CREW_CHIEF_CACHE_HINT'), undefined)) === 'off') return
     if (sf.lastMainEndAt === undefined || sf.warnedFor === sf.lastMainEndAt) return
-    const now = await $.clock.now()
+    const now = await nowMs($)
     const gap = now - sf.lastMainEndAt
     if (!shouldWarnCold(await loadHint($), gap, sf.lastMainContext)) return
     sf.warnedFor = sf.lastMainEndAt

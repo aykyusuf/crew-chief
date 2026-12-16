@@ -19,6 +19,7 @@ you ──▶ main session (your model/effort) ──┬─ does interactive, co
                                            ├─▶ ui-scout         sonnet / medium  design references: live sites + galleries, screenshots
                                            ├─▶ ui-smoke         haiku  / low     quick read-only UI check
                                            ├─▶ ui-tester        sonnet / medium  browser/emulator flows
+                                           ├─▶ browser-researcher sonnet / medium  pages WebFetch cannot open, in its own Chrome tab
                                            ├─▶ verifier         sonnet / high    checks done_when or a claim, tries to refute it
                                            ├─▶ critic           opus   / medium  strict rubric grade for visual/quality results
                                            └─▶ reviewer         opus   / medium  independent review
@@ -33,7 +34,7 @@ Out of the box, every subagent runs on whatever model and effort it was given, n
 - **Escalation ladder**: `implementer` → `implementer-hard` → main session, instead of retrying the same tier.
 - **UI testing tiers**: `ui-smoke` for a quick read-only check and `ui-tester` for multi-step browser, emulator, or simulator flows, so screenshots stay out of the main context.
 - **UI work with the design skills enforced**: a task that builds or restyles an interface goes to `ui-implementer`, which has the design skills loaded, follows a per-project UI profile, and does not ship Claude's default look. See [UI work](ui.md).
-- **Read-only guard**: a hook that stops the scanner, deep-reader, reviewer, planner, ui-smoke, ui-designer (which may write only its design spec) and ui-scout (which may write only `.crew-chief/refs/`) from changing project files, changing git state, or installing anything, even when your session runs with permissions bypassed. The one write it allows is a long report into the crew-chief reports folder (see [Reports and skills](skills-and-reports.md)).
+- **Read-only guard**: a hook that stops the scanner, deep-reader, reviewer, planner, ui-smoke, ui-designer (which may write only its design spec), ui-scout (which may write only `.crew-chief/refs/`), researcher and browser-researcher from changing project files, changing git state, or installing anything, even when your session runs with permissions bypassed. The one write it allows is a long report into the crew-chief reports folder (see [Reports and skills](skills-and-reports.md)).
 - **Skills that actually get used**: agents can load skills, the prompt gets a one-line reminder when the work matches an installed skill, and a one-time, opt-in line at the end of Claude's first answer suggests hand-checked skills for the project's stack. See [Reports and skills](skills-and-reports.md).
 - **Overrides in plain language**: "do it yourself", "use agents", "give this to Sonnet at medium", or `/crew-chief:crew-mode solo`.
 - **See who runs where**: the agent panel below the prompt shows each subagent's model and effort, for example `ui-tester  sonnet-5.5 · medium · 41.2k  Checking the login flow`. See [Panel and status line](panel.md).
@@ -48,7 +49,7 @@ Out of the box, every subagent runs on whatever model and effort it was given, n
 - **Update notices**: after an update, your first prompt shows what changed, and an open session is told once when it is still running the old copy. See [Updating](updating.md).
 - **A mechanism guide** (`routing` skill) for when one subagent is the wrong tool: forks, Monitor, `/loop`, `/goal`, dynamic workflows, agent teams, routines.
 
-Two more agents are described elsewhere: `researcher` (Sonnet, web access; see [Research](research.md)) and `security-reviewer` (Opus, medium; see [Security review](security.md)).
+Three more agents are described elsewhere: `researcher` (Sonnet, web access) and `browser-researcher` (Sonnet, its own Claude in Chrome tab, for the pages the researcher listed under `unreachable`; one at a time; see [Research](research.md)), and `security-reviewer` (Opus, medium; see [Security review](security.md)).
 
 ## Use
 
@@ -65,6 +66,11 @@ Nothing to do: start a session, pick your model and effort as usual, and work. C
 | `/crew-chief:crew-mode auto\|solo\|delegate\|status` | Switch or show the mode |
 
 **Change a tier's model or effort:** create `.claude/agents/<name>.md` in your project with the same name (for example `implementer.md`). Project agents take priority over plugin agents, and plugin updates never overwrite them.
+
+**A plan or report that belongs in the repo** (for example `docs/PLAN-X.md`, when the task needs code and web reading):
+- Use a `deep-reader` (Sonnet medium) and have it write the full plan into the crew-chief reports folder.
+- The main session then copies it with one `cp <reports>/PLAN-X.md docs/PLAN-X.md`, without reading it.
+- No new tier and no wider write permission is needed: the agents' write limit to the reports folder is a deliberate trust boundary.
 
 ## How routing decides
 

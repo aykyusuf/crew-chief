@@ -57,6 +57,13 @@ jobs:
         run: python3 tests/test_night_stop.py
       - name: Night mode guard tests
         run: python3 tests/test_night_guard.py
+      - name: Gate, UI, offer and notice tests
+        # Listed by name like the steps above; add a new tests/test_*.py here when you write one.
+        run: |
+          for t in fable_gate subagent_start ui_brief_check ui_write_check ui_gate_false_alarms ui_skills ui_platforms stacks security_gate_deleted jq_caffeinate_notices gate_log offer_seen browser_preflight; do
+            echo "== test_$t"
+            python3 "tests/test_$t.py" || exit 1
+          done
       - name: Saver and compact logic tests
         run: node --test tests/*.test.mjs
       - name: Saver and compact mod tests
@@ -69,5 +76,7 @@ jobs:
           claude plugin test
       - name: Mod file in sync
         run: python3 tools/build_mod.py --check
+      - name: Terminal mascot frames in sync
+        run: python3 tools/build_terminal_mascot.py --check
       - name: Setup assets in sync
         run: python3 tools/build_assets.py --check

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crew Chief</title>
+<style>/* styles */</style>
+</head>
+<body>
+<main>
+  <header>
+    <button id="back" class="icon" aria-label="Özete dön" hidden data-icon="back"></button>
+    <div id="logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+        <path d="m5 12 11-6 11 6M5 19l11-6 11 6M10 24l6-3 6 3"/>
+      </svg>
+    </div>
+    <h1 id="title">Crew Chief</h1>
+    <button class="icon" id="expand" aria-label="Geniş görünüm" title="Geniş görünüm" data-icon="expand" hidden></button>
+    <button class="icon" id="settings" aria-label="Ayarlar" title="Ayarlar" data-icon="settings" hidden></button>
+  </header>
+  <p role="alert" id="error" hidden></p>
+  <p id="connecting" class="notice" role="status">Sohbete bağlanıyor…</p>
+  <form id="pair" hidden>
+    <div id="welcome" class="portrait"></div>
+    <h2>Sohbeti bağla</h2>
+    <p>Sohbete <code>crew kod</code> yaz. Gelen tek kullanımlık kod beş dakika geçerli.</p>
+    <label for="code">Eşleştirme kodu</label>
+    <div class="formrow">
+      <input id="code" autocomplete="off" spellcheck="false" maxlength="10" required pattern="[a-fA-F0-9]{10}" placeholder="10 karakter">
+      <button class="primary" id="connect" disabled>Bağla</button>
+    </div>
+  </form>
+  <div id="live" hidden>
+    <section id="home">
+      <div id="hero">
+        <div class="intro">
+          <div class="eyebrow"><i class="signal"></i><span id="session">Bu sohbet</span></div>
+          <h2 id="summary"></h2>
+          <span id="subtitle"></span>
+        </div>
+        <div id="mascot" aria-hidden="true"></div>
+      </div>
+      <div class="section-top">
+        <h3>Çalışma modu</h3>
+        <button class="link" id="info">Dağılım <i data-icon="next"></i></button>
+      </div>
+      <div id="modes" class="segments" role="group" aria-label="Bu sohbetin modu">
+        <button data-mode="quality"><i data-icon="star"></i>Kalite</button>
+        <button data-mode="saver"><i data-icon="leaf"></i>Saver</button>
+        <button data-mode="ultra"><i data-icon="bolt"></i>Ultra Saver</button>
+      </div>
+      <p id="hint" aria-live="polite"></p>
+      <div class="section-top">
+        <h3>Kalan limitler</h3>
+        <button class="link" id="more">Kullanım <i data-icon="next"></i></button>
+      </div>
+      <div id="limits" class="surface"></div>
+      <div class="section-top">
+        <h3>Bridge</h3>
+        <button class="link" id="openBridge">Aç <i data-icon="next"></i></button>
+      </div>
+      <button id="bridgeEntry" class="bridge-entry"><span><strong>Cihazlar arası köprü</strong><small>Aynı projedeki oturumlarla bağlantı kur</small></span><i data-icon="next"></i></button>
+      <div class="section-top">
+        <h3>Alt ajanlar <span class="count" id="count"></span></h3>
+        <button class="link" id="showAll">Tümü <i data-icon="next"></i></button>
+      </div>
+      <div id="agents"></div>
+    </section>
+    <section id="bridge" hidden>
+      <div class="bridge-heading"><div><h2>Cihazlar arası köprü</h2><p class="note">Aynı projedeki oturumları bul ve mesajlaş.</p></div><button class="link" id="bridgeSync"><i data-icon="refresh"></i> Eşitle</button></div>
+      <p id="bridgeError" role="alert" hidden></p>
+      <div id="bridgeContent" aria-live="polite"></div>
+      <form id="bridgeForm" hidden>
+        <label for="bridgeText">Yeni mesaj</label>
+        <p class="note">Yanıt gelene kadar karşı cihazın mesajı aldığını bilemezsin. Paylaşılan klasör veya GitHub seçilirse erişimi olanlar mesajları görebilir.</p>
+        <textarea id="bridgeText" maxlength="2000" rows="3" required placeholder="Diğer cihaza bir mesaj yaz"></textarea>
+        <button class="primary" type="submit">Gönder</button>
+      </form>
+    </section>
+    <section id="activity" hidden>
+      <div id="filters" class="segments" role="group" aria-label="Ajanları filtrele">
+        <button data-filter="all">Tümü</button>
+        <button data-filter="active">Çalışan</button>
+        <button data-filter="done">Biten</button>
+      </div>
+      <div id="allAgents"></div>
+    </section>
+    <section id="usage" hidden>
+      <div class="section-top"><h3>Hesap limitleri</h3>
+        <button class="link" id="refresh"><i data-icon="refresh"></i> Yenile</button>
+      </div>
+      <div class="surface" id="windows"></div>
+      <p class="note" id="stamp"></p>
+      <h3>Bu sohbetin kullanımı</h3>
+      <div class="surface" id="totals"></div>
+      <p class="note">Yalnızca Crew Chief’in gözlemlediği istekler sayılır. Önbellek girdiye, akıl yürütme çıktıya dahildir.</p>
+    </section>
+    <section id="detail" hidden></section>
+    <section id="routes" hidden>
+      <div class="section-top"><h3 id="routeMode"></h3></div>
+      <div id="routeTable" class="surface"></div>
+      <p class="note">Bunlar önerilen model ve eforlar. Kullanılabilirlik ve görev kapsamı seçimi etkileyebilir. Ana modelini sen seçersin.</p>
+    </section>
+    <section id="prefs" hidden>
+      <h3>Görünüm</h3>
+      <p class="note">Tüm projelerde geçerli</p>
+      <div id="appearance" class="segments" role="group" aria-label="Görünüm">
+        <button data-appearance="auto">Sistem</button>
+        <button data-appearance="dark">Koyu</button>
+        <button data-appearance="light">Açık</button>
+      </div>
+      <div id="themes" role="group" aria-label="Renk teması">
+        <button data-theme="iris"><i></i>Leylak</button>
+        <button data-theme="lilac"><i></i>Lila</button>
+        <button data-theme="tide"><i></i>Okyanus</button>
+        <button data-theme="peach"><i></i>Gün batımı</button>
+        <button data-theme="graphite"><i></i>Grafit</button>
+      </div>
+      <div class="surface">
+        <label>Kedi çizimleri<input id="cats" type="checkbox" role="switch"></label>
+        <label>Animasyonlar<input id="motion" type="checkbox" role="switch"></label>
+        <label>Biten ajanları göster<input id="completed" type="checkbox" role="switch"></label>
+        <label>Sıkı satır aralığı<input id="dense" type="checkbox" role="switch"></label>
+      </div>
+      <h3>Sohbet</h3>
+      <div class="surface">
+        <label>İlk mesajda paneli aç<input id="autoOpen" type="checkbox" role="switch"></label>
+        <div class="line"><span>Bağlı oturum</span><code id="chat"></code></div>
+        <button class="link" id="disconnect">Başka sohbete bağlan <i data-icon="next"></i></button>
+      </div>
+      <p class="note">Otomatik açma tüm projelerdeki yeni sohbetler için geçerli. Çalışma modu yalnızca bağlı sohbeti etkiler.</p>
+    </section>
+  </div>
+</main>
+<script type="module">
+/* cats */
+const routes = /* routes */
+/* script */
+</script>
+</body>
+</html>

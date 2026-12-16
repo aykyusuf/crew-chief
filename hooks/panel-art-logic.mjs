@@ -2,9 +2,8 @@
 // saver icons and badges, and the limit meter of the saver question. Never sees `$`; every function returns
 // a string of SVG markup (or plain text) from plain data, so tests/panel-art-logic.test.mjs can check it.
 //
-// Two characters, chosen with panel.style: `capsule` (default; a yellow capsule buddy whose overalls, straps,
-// legs and goggle band take the model's colour) and `cat` (a blue point kitten; the model's colour is only on
-// its collar bell and beads). The agent type picks an accessory and a tool, the model a colour, the effort
+// One character, `cat` (panel.style; a blue point kitten, the model's colour on its collar bell and beads; the
+// capsule buddy was removed on 2026-12-01). The agent type picks an accessory and a tool, the model a colour, the effort
 // the speed of the motion and how many of the five dots are filled. In performance mode (panel.perf) a character
 // stands fully still in its rest pose (no keyframes, no animation at all); the progress bar never moves.
 //
@@ -29,14 +28,12 @@ export function artElapsed(ms) {
 
 export const ART_WIDTH = 500
 export const ART_HEIGHT = 48
-export const ART_STYLES = ['capsule', 'cat', 'text']
+export const ART_STYLES = ['cat', 'text']
 export const ART_KINDS = [
   'scanner', 'deep-reader', 'implementer', 'implementer-hard', 'reviewer', 'planner', 'mechanic', 'ui-tester',
   // The newer agents (their looks follow the office cats of the Adalmon app, 2026-11-21).
   'security-reviewer', 'ui-designer', 'ui-implementer', 'ui-scout', 'critic', 'researcher', 'verifier', 'ui-smoke',
 ]
-// The newer kinds draw their hat once for both styles: at the cat's head, and moved up onto the capsule's.
-const NEW_KINDS = new Set(ART_KINDS.slice(8))
 
 const MODEL_COLOR = { haiku: '#5fe0b0', sonnet: '#7ab8ff', opus: '#ff9a5a', fable: '#d98aff', other: '#9aa3b5' }
 const SPEED = [1, 1.7, 1.35, 1.0, 0.78, 0.6] // by effort step; no effort -> 1
@@ -194,14 +191,14 @@ const STILL = { anim: () => '' }
 
 // The character's body and tool. perf: the rest pose, still but for the blink when `blinks`, fully still otherwise;
 // else every motion, at the effort's speed.
-function character(a, style, mo, perf, now, blinks = false) {
+function character(a, mo, perf, now, blinks = false) {
   const C = a.unknown ? MODEL_COLOR.other : modelColor(a.model)
   const step = a.unknown ? undefined : effortStep(a.effort)
   const kind = artKind(a.name)
   const k = speedFor(a.effort)
   const m = perf ? STILL : mo
   const eyes = perf ? (blinks ? blink(mo, String(a.id ?? a.name ?? 'agent'), now) : '') : undefined
-  const body = (style === 'cat' ? cat(kind, C, step, m, k, eyes) : capsule(kind, C, step, m, k, eyes)) + tool(kind, C, m, k)
+  const body = cat(kind, C, step, m, k, eyes) + tool(kind, C, m, k)
   // A still motion leaves an empty attribute ('<g >', '<circle  cx'): drop the spaces it leaves (no text in here).
   return perf ? body.replace(/ +>/g, '>').replace(/ {2,}/g, ' ') : body
 }
@@ -218,55 +215,6 @@ function blink(mo, seed, now = 0) {
 // Five effort marks along a row: filled `fill`, empty a thin ring of `ring`.
 function marks(xs, ys, step, color, rFull, rRing, sw) {
   return xs.map((x, i) => (i < (step ?? 0) ? `<circle cx="${x}" cy="${ys[i]}" r="${rFull}" fill="${color}"/>` : `<circle cx="${x}" cy="${ys[i]}" r="${rRing}" fill="none" stroke="${color}" stroke-width="${sw}"/>`)).join('')
-}
-
-const CAP_HAT = {
-  'deep-reader': '<path d="M14.6 5.3q-1.2-2.8-3.4-3.4M15.4 5.3q.4-3.2 2.4-4" stroke="#2a2f45" stroke-width="1" fill="none" stroke-linecap="round"/>',
-  mechanic: '<path d="M14.6 5.3q-1.2-2.8-3.4-3.4M15.4 5.3q.4-3.2 2.4-4" stroke="#2a2f45" stroke-width="1" fill="none" stroke-linecap="round"/>',
-}
-
-function capsuleAccessory(kind, mo, k) {
-  // The verifier wears no hat: its check badge goes on the overall's bib.
-  if (kind === 'verifier') return checkBadge(15, 25.6)
-  if (NEW_KINDS.has(kind)) return `<g transform="translate(0 -4.2)">${catAccessory(kind, mo, k)}</g>`
-  switch (kind) {
-    case 'scanner':
-      return `<line x1="15" y1="5" x2="15" y2="2.8" stroke="#c9d0e4" stroke-width="1"/><g ${mo.anim('ant', 'from{transform:rotate(-16deg)}to{transform:rotate(16deg)}', 2.2 * k, { origin: '15px 2.8px' })}><path d="M11 1.2Q15 6 19 1.2Z" fill="#e6ebf7" stroke="#9aa3c4" stroke-width=".6"/></g>`
-    case 'implementer':
-      return '<path d="M6.5 9.2Q6.5 1.6 15 1.6Q23.5 1.6 23.5 9.2Z" fill="#f4f6fb"/><rect x="14" y="1.9" width="2" height="6.6" fill="#c9d0e4"/><rect x="4.5" y="8" width="21" height="2.4" rx="1.2" fill="#c9d0e4"/>'
-    case 'implementer-hard':
-      return '<path d="M6 10Q6 1.9 15 1.9Q24 1.9 24 10Z" fill="#9aa3c4" stroke="#5d6688" stroke-width=".7"/><path d="M13 2.4L15 .3L17 2.4Z" fill="#e0503f"/><rect x="5" y="8.9" width="20" height="2" rx="1" fill="#5d6688"/>'
-    case 'reviewer':
-      return '<circle cx="19" cy="17" r="5" fill="none" stroke="#ffd27a" stroke-width="1.1"/><path d="M23.8 18.6q2.2 3 .3 5.8" stroke="#ffd27a" stroke-width=".55" fill="none" stroke-dasharray=".9 .7"/><rect x="11" y=".4" width="8" height="5.4" rx=".8" fill="#23263a"/><rect x="11" y="3.4" width="8" height="1.2" fill="#ff5a7a"/><rect x="8.6" y="5" width="12.8" height="1.6" rx=".8" fill="#23263a"/>'
-    case 'planner':
-      return '<path d="M7 6.6Q14 .6 22.5 5.8Q23.4 7.2 21 7.4L8.2 7.6Q6.2 7.4 7 6.6Z" fill="#3b4f7d"/><circle cx="14.4" cy="2.4" r="1" fill="#5a71a8"/>'
-    case 'ui-tester':
-      return '<path d="M3.8 16Q3.8 2.6 15 2.6Q26.2 2.6 26.2 16" stroke="#2b2f45" stroke-width="1.8" fill="none"/><rect x="1.8" y="13.6" width="4.2" height="7.6" rx="2.1" fill="#ff6fa0"/><rect x="24" y="13.6" width="4.2" height="7.6" rx="2.1" fill="#ff6fa0"/>'
-    case 'generic':
-      return '<path d="M8 8.4Q8 2.6 15 2.6Q22 2.6 22 8.4Z" fill="#6f7c98"/><circle cx="15" cy="2.4" r="1.3" fill="#c9d0e4"/>'
-    default:
-      return ''
-  }
-}
-
-function capsule(kind, C, step, mo, k, eyesAttr) {
-  const goggle = kind === 'deep-reader' ? '#f3d98b' : kind === 'mechanic' ? '#8a6a52' : '#c3c9da'
-  const white = kind === 'mechanic' ? '#e4f6ff' : '#fff'
-  const eyes = `<g ${eyesAttr ?? mo.anim('bl', '0%,93%,100%{transform:none}96%{transform:scaleY(.1)}', 4.6, { alt: false, box: 'fill-box', origin: '50% 50%' })}><circle cx="11" cy="17" r="3.5" fill="${white}"/><circle cx="11.55" cy="17.3" r="2.05" fill="#151a2b"/><circle cx="10.65" cy="16.2" r=".85" fill="#fff"/><circle cx="19" cy="17" r="3.5" fill="${white}"/><circle cx="19.55" cy="17.3" r="2.05" fill="#151a2b"/><circle cx="18.65" cy="16.2" r=".85" fill="#fff"/></g>`
-  return (
-    `<g ${mo.anim('bob', 'to{transform:translateY(-1px)}', 1.2 * k)}>` +
-    `<ellipse cx="11" cy="40" rx="3" ry="1.5" fill="#262b40"/><ellipse cx="19" cy="40" rx="3" ry="1.5" fill="#262b40"/><rect x="9.6" y="35.5" width="2.8" height="4" fill="${C}"/><rect x="17.6" y="35.5" width="2.8" height="4" fill="${C}"/>` +
-    `<path d="M6.2 24q-3.4 2.6-2.6 6.6M23.8 24q3.4 1.2 4.6 4.4" stroke="#ffcf3d" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="3.7" cy="30.9" r="1.45" fill="#262b40"/><circle cx="28.5" cy="28.8" r="1.45" fill="#262b40"/>` +
-    (CAP_HAT[kind] ?? '') +
-    `<rect x="5.5" y="5" width="19" height="33" rx="9.5" fill="#ffcf3d"/><path d="M22.6 11V29" stroke="#e8b322" stroke-width="1.6" stroke-linecap="round"/>` +
-    `<path d="M5.5 26.6H24.5V28.5A9.5 9.5 0 0 1 5.5 28.5Z" fill="${C}"/><rect x="9.6" y="23.6" width="10.8" height="4" rx="1.2" fill="${C}"/><path d="M10 24L6.4 20.6M20 24L23.6 20.6" stroke="${C}" stroke-width="1.5" stroke-linecap="round"/><rect x="12.6" y="27.6" width="4.8" height="1.6" rx=".8" fill="#1d2236" opacity=".35"/>` +
-    marks([9.8, 12.4, 15, 17.6, 20.2], [31.2, 31.2, 31.2, 31.2, 31.2], step, '#fff', 1.05, 0.8, 0.5) +
-    `<rect x="5.5" y="15.6" width="19" height="2.8" fill="${C}"/><circle cx="11" cy="17" r="4.5" fill="${goggle}"/><circle cx="19" cy="17" r="4.5" fill="${goggle}"/>` +
-    eyes +
-    `<path d="M12.8 22.2q2.2 2.3 4.4 0Z" fill="#2a2f45"/>` +
-    capsuleAccessory(kind, mo, k) +
-    `</g>`
-  )
 }
 
 // A round green badge with a white tick, centred at (x, y).
@@ -486,10 +434,10 @@ export function agentArtAlt(a) {
 
 // One running subagent as an Svg: { source, alt, width, height }.
 // a: { id, name, model, effort, tokens, elapsedMs, pct, stale, step, unknown, fresh }
-// opts: { style: 'capsule'|'cat', now, prev: { tokens, time, tokensAt, timeAt } } where prev holds what was
+// opts: { style (only 'cat' draws; kept for the prefix), now, prev: { tokens, time, tokensAt, timeAt } } where prev holds what was
 // drawn before and when each changed (crew-ui.js keeps it), for the rolling digits.
 export function agentArt(a, opts = {}) {
-  const style = opts.style === 'cat' ? 'cat' : 'capsule'
+  const style = 'cat'
   const now = typeof opts.now === 'number' ? opts.now : 0
   const P = artPrefix(String(a.id ?? a.name ?? 'agent') + style)
   const mo = motion(P, now)
@@ -497,7 +445,7 @@ export function agentArt(a, opts = {}) {
   const step = a.unknown ? undefined : effortStep(a.effort)
   // The whole card is no longer drawn in the band (the split card below is); it keeps the still character with
   // its blink, which keeps it under 8k characters next to the still bar.
-  const body = character(a, style, mo, true, now, true)
+  const body = character(a, mo, true, now, true)
   const name = artClip(String(a.name ?? 'agent').replace(/^.*:/, ''), 17)
   let line1 = `<text x="56" y="19" font-size="12" font-weight="600" fill="${C}">${artEscape(name)}</text>`
   if (!a.unknown) {
@@ -561,7 +509,7 @@ export const BAR_HEIGHT = 6
 // motion. perf (panel.perf on, or an agent waiting on its background work): fully still, the rest pose with no
 // keyframes and no animation style at all.
 export function agentFace(a, opts = {}) {
-  const style = opts.style === 'cat' ? 'cat' : 'capsule'
+  const style = 'cat'
   const perf = opts.perf === true
   const P = artPrefix(String(a.name ?? 'agent') + String(a.model ?? '') + String(a.effort ?? '') + style + (perf ? 'perf' : '') + 'face')
   // The motions' phase: a fixed offset from the agent's id (cards do not move in step), never the wall clock
@@ -572,13 +520,16 @@ export function agentFace(a, opts = {}) {
   const id = String(a.id ?? a.name ?? 'agent')
   const offset = parseInt(artPrefix(id + 'phase').slice(1), 36) % 60000
   const mo = motion(P, offset)
-  const body = character(a, style, mo, perf)
+  const body = character(a, mo, perf)
+  // opts.size: the face's width in px (the compact card's 24; FACE_SIZE by default). Another size is other markup,
+  // so a card that changes size loads its face again (the band changes size only when the agents' count does).
+  const W = typeof opts.size === 'number' && opts.size > 0 ? opts.size : FACE_SIZE
   const source =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 44" width="${FACE_SIZE}" height="${r2((FACE_SIZE * 44) / 48)}" overflow="visible">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 44" width="${W}" height="${r2((W * 44) / 48)}" overflow="visible">` +
     styleBlock(P, mo) +
     body +
     `</svg>`
-  return { source, alt: String(a.name ?? 'agent').replace(/^.*:/, ''), width: FACE_SIZE, height: r2((FACE_SIZE * 44) / 48) }
+  return { source, alt: String(a.name ?? 'agent').replace(/^.*:/, ''), width: W, height: r2((W * 44) / 48) }
 }
 
 // The percent the bar draws: a 5% step, so small moves do not reload it; undefined without an estimate.
@@ -589,15 +540,17 @@ export function barPct(pct) {
 
 // The progress bar alone: { source, alt, width, height }. Still: nothing in it moves, so a new source (a 5% step,
 // the estimate going stale or away) reloads it with nothing to jump.
-export function agentBar(a) {
+// width (optional): the bar's width in px (the compact and mini cards' shorter bar; BAR_WIDTH by default).
+export function agentBar(a, width = BAR_WIDTH) {
+  const BW = typeof width === 'number' && width > 0 ? width : BAR_WIDTH
   const pct = barPct(a.pct)
   const stale = a.stale === true
   const C = a.unknown ? MODEL_COLOR.other : modelColor(a.model)
   const source =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${BAR_WIDTH} ${BAR_HEIGHT}" width="${BAR_WIDTH}" height="${BAR_HEIGHT}">` +
-    progressBar(C, 0, 0, BAR_WIDTH, pct, stale) +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${BW} ${BAR_HEIGHT}" width="${BW}" height="${BAR_HEIGHT}">` +
+    progressBar(C, 0, 0, BW, pct, stale) +
     `</svg>`
-  return { source, alt: pct === undefined ? 'no estimate' : `~${pct}%`, width: BAR_WIDTH, height: BAR_HEIGHT }
+  return { source, alt: pct === undefined ? 'no estimate' : `~${pct}%`, width: BW, height: BAR_HEIGHT }
 }
 
 // What the card's text says, piece by piece (crew-ui.js lays it out as Text).
@@ -619,6 +572,17 @@ export function agentCardText(a) {
 }
 
 export const CARD_LOOK = { bg: CARD, border: LINE, ink: INK, mute: MUTE, warn: '#e9c46a' }
+
+// The agent card's fill and frame by picture style (panel.style): cat a cool tint, anything else the neutral card.
+// A faint, see-through colour laid over the theme's own background, so the text on the card keeps its contrast on
+// a dark and a light theme alike; only colours change, never a size. (The warm capsule tint went with the capsule.)
+const CARD_TINTS = {
+  cat: { bg: 'rgba(110,168,255,.05)', border: 'rgba(110,168,255,.30)' },
+}
+export function cardTint(style) {
+  const tint = CARD_TINTS[style]
+  return tint ? { bg: tint.bg, border: tint.border } : { bg: CARD_LOOK.bg, border: CARD_LOOK.border }
+}
 
 // ---- the saver ----------------------------------------------------------------------------------------------
 
@@ -646,4 +610,270 @@ export function saverBadge(kind, now = 0) {
     `<svg x="7" y="4" width="12" height="12" viewBox="0 0 12 12" overflow="visible">${icon}</svg>` +
     `<text x="24" y="14" font-size="11.5" font-weight="600" fill="${L.text}">${words}</text></svg>`
   return { source, alt: words, width: w, height: 20 }
+}
+
+// ---- the limit windows drawn small on the Desktop status line (line.limits) ---------------------------------------
+// One window (5h or 7d) as a small picture: a ring, a bar, a thin pill bar, blocks, a battery, dots, a bar with a pace
+// mark, a gauge, two stacked hairlines (both windows in one picture) or a dot by the number. Each style is one entry
+// of LIMIT_STYLE: its picture (an SVG string, drawn in a frame so its `<title>` is the tooltip), its width and whether
+// the number goes beside it; adding a style is one entry. Every style draws the same things the same way: the track
+// faint (a grey at 35 % that reads on a dark and a light band), the used (or, mode left, the remaining) part in the
+// colour of its level or one fixed colour, an empty track and a dim dash when the window has no reading, and a width
+// in cells of the picture and the text it holds now (see textCellsOf). The colour is never the only sign: the tooltip says
+// the percent and the reset time, the number beside it (where shown) the percent. Sizes are the picture's height.
+export const LIMIT_STYLES = Object.freeze(['text', 'ring', 'ring-text', 'bar', 'pillbar', 'blocks', 'battery', 'dots', 'pace', 'gauge', 'hairlines', 'number'])
+export const LIMIT_SIZE_PX = Object.freeze({ small: 16, medium: 20, large: 24 })
+// The level colours, as the band draws them in colour (crew-ui UI_HEX): green, amber, red.
+export const LIMIT_HEX = Object.freeze({ ok: '#4ade80', warn: '#facc15', crit: '#f87171' })
+export const LIMIT_LEVELS = Object.freeze({ warn: 50, crit: 80 }) // line.limits.warn and line.limits.crit
+export const LIMIT_TRACK = 'rgba(127,127,127,0.35)'
+const LIMIT_EDGE = 'rgba(127,127,127,0.8)' // the battery's outline
+const LIMIT_PACE = 'rgb(165,165,170)' // the pace mark: a neutral that reads on both themes
+const LIMIT_CELL_PX = 8.8 // one band cell on the Desktop, in px
+
+// The level of a used percent: under `warn` ok, from `warn` warn, from `crit` crit (line.limits.warn/.crit, 50 and 80
+// by default); no reading -> dim.
+export function limitLevel(pct, warn = LIMIT_LEVELS.warn, crit = LIMIT_LEVELS.crit) {
+  if (typeof pct !== 'number' || !Number.isFinite(pct)) return 'dim'
+  return pct >= crit ? 'crit' : pct >= warn ? 'warn' : 'ok'
+}
+
+// The colour of the drawn part: its level's (mode 'threshold', the default) or `fixed` (mode 'fixed'); none without a
+// reading (the track alone is drawn).
+export function limitColor(pct, mode, fixed, warn, crit) {
+  const level = limitLevel(pct, warn, crit)
+  if (level === 'dim') return undefined
+  return mode === 'fixed' && typeof fixed === 'string' ? fixed : LIMIT_HEX[level]
+}
+
+const pctOf = (p) => (typeof p === 'number' && Number.isFinite(p) ? Math.max(0, Math.min(100, p)) : undefined)
+const n2 = (n) => Math.round(n * 100) / 100
+const unit = (x) => Math.max(0, Math.min(1, x))
+
+// A ring of `size` px: its stroke, radius, circumference and the arc of `pct` (0 without a reading), in px.
+export function ringArc(pct, size) {
+  const stroke = size <= 16 ? 2 : size <= 20 ? 2.5 : 3
+  const r = (size - stroke) / 2
+  const c = 2 * Math.PI * r
+  const p = pctOf(pct)
+  return { stroke, r: n2(r), c: n2(c), arc: p === undefined ? 0 : n2((c * p) / 100) }
+}
+
+const svgDoc = (w, h, title, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${title ? `<title>${artEscape(title)}</title>` : ''}${body}</svg>`
+const paceLine = (x1, y1, x2, y2) => `<line x1="${n2(x1)}" y1="${n2(y1)}" x2="${n2(x2)}" y2="${n2(y2)}" stroke="${LIMIT_PACE}" stroke-width="1.5" stroke-linecap="round"/>`
+
+// A ring from 12 o'clock, clockwise; the pace mark a short tick across it at the elapsed point.
+function ringBody(o) {
+  const { size, color, cap, pace } = o
+  const { stroke, r, c, arc } = ringArc(o.fill, size)
+  const m = size / 2
+  let body = `<circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${LIMIT_TRACK}" stroke-width="${stroke}"/>`
+  if (color && arc > 0) {
+    const full = arc >= c
+    body += `<circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-dasharray="${full ? `${c} 0` : `${arc} ${c}`}" stroke-linecap="${cap === 'flat' || full ? 'butt' : 'round'}" transform="rotate(-90 ${m} ${m})"/>`
+  }
+  if (typeof pace === 'number') {
+    const a = unit(pace) * 2 * Math.PI
+    const r1 = r - stroke
+    const r2 = r + stroke / 2 - 0.25
+    body += paceLine(m + r1 * Math.sin(a), m - r1 * Math.cos(a), m + r2 * Math.sin(a), m - r2 * Math.cos(a))
+  }
+  return { w: size, h: size, body }
+}
+
+// A half ring over the top, left to right.
+function gaugeBody(o) {
+  const { size, color, cap, pace } = o
+  const stroke = size <= 16 ? 2 : size <= 20 ? 2.5 : 3
+  const w = Math.round(size * 1.4)
+  const r = n2(Math.min(w / 2 - stroke / 2, size * 0.8 - stroke / 2))
+  const cx = n2(w / 2)
+  const cy = n2(size * 0.8)
+  const d = `M ${n2(cx - r)} ${cy} A ${r} ${r} 0 0 1 ${n2(cx + r)} ${cy}`
+  const lc = cap === 'flat' ? 'butt' : 'round'
+  const p = pctOf(o.fill)
+  let body = `<path d="${d}" fill="none" stroke="${LIMIT_TRACK}" stroke-width="${stroke}" stroke-linecap="${lc}"/>`
+  if (color && p > 0) body += `<path d="${d}" fill="none" stroke="${color}" stroke-width="${stroke}" pathLength="100" stroke-dasharray="${p} 100" stroke-linecap="${lc}"/>`
+  if (typeof pace === 'number') {
+    const a = Math.PI + unit(pace) * Math.PI
+    body += paceLine(cx + (r - stroke) * Math.cos(a), cy + (r - stroke) * Math.sin(a), cx + (r + stroke / 2) * Math.cos(a), cy + (r + stroke / 2) * Math.sin(a))
+  }
+  return { w, h: size, body }
+}
+
+// A horizontal bar of `w` by `bh` px, centred in `size`; the pace mark a short upright line.
+function lineBar(o, w, bh, rx) {
+  const { size, color, pace } = o
+  const y = n2((size - bh) / 2)
+  const p = pctOf(o.fill)
+  let body = `<rect x="0" y="${y}" width="${w}" height="${bh}" rx="${rx}" fill="${LIMIT_TRACK}"/>`
+  if (color && p > 0) body += `<rect x="0" y="${y}" width="${n2(Math.max(rx > 0.5 ? bh : 1, (w * p) / 100))}" height="${bh}" rx="${rx}" fill="${color}"/>`
+  if (typeof pace === 'number') {
+    const x = Math.max(0.75, Math.min(w - 0.75, w * unit(pace)))
+    body += paceLine(x, y - 3, x, y + bh + 3)
+  }
+  return { w, h: size, body }
+}
+function barBody(o) {
+  const bh = Math.max(3, Math.round(o.size * 0.3))
+  return lineBar(o, Math.round(o.size * 2.4), bh, o.cap === 'flat' ? 0.5 : bh / 2)
+}
+// A thin pill: shorter and slimmer than the bar, always round.
+function pillbarBody(o) {
+  const bh = Math.max(3, Math.round(o.size * 0.2))
+  return lineBar(o, Math.round(o.size * 1.6), bh, bh / 2)
+}
+
+// Ten segments, one per 10 %: a reading above 0 lights at least one.
+function blocksBody(o) {
+  const { size, color, cap } = o
+  const w = Math.round(size * 2.4)
+  const gap = 1.5
+  const sw = n2((w - 9 * gap) / 10)
+  const sh = Math.max(4, Math.round(size * 0.4))
+  const y = n2((size - sh) / 2)
+  const p = pctOf(o.fill)
+  const lit = color && p > 0 ? Math.ceil(p / 10) : 0
+  let body = ''
+  for (let i = 0; i < 10; i++) body += `<rect x="${n2(i * (sw + gap))}" y="${y}" width="${sw}" height="${sh}" rx="${cap === 'flat' ? 0 : 1}" fill="${i < lit ? color : LIMIT_TRACK}"/>`
+  return { w, h: size, body }
+}
+
+function batteryBody(o) {
+  const { size, color } = o
+  const w = Math.round(size * 1.5)
+  const bw = w - 3.5
+  const bh = n2(size * 0.6)
+  const y = n2((size - bh) / 2)
+  const p = pctOf(o.fill)
+  let body = `<rect x="0.75" y="${y}" width="${n2(bw)}" height="${bh}" rx="2" fill="none" stroke="${LIMIT_EDGE}" stroke-width="1.5"/>`
+  body += `<rect x="${n2(bw + 1.25)}" y="${n2(size / 2 - bh * 0.22)}" width="2" height="${n2(bh * 0.44)}" rx="0.75" fill="${LIMIT_EDGE}"/>`
+  if (color && p > 0) body += `<rect x="2.5" y="${n2(y + 1.75)}" width="${n2(Math.max(1, ((bw - 3.5) * p) / 100))}" height="${n2(bh - 3.5)}" rx="1" fill="${color}"/>`
+  return { w, h: size, body }
+}
+
+// Five dots, one per 20 %: a reading above 0 fills at least one.
+function dotsBody(o) {
+  const { size, color } = o
+  const d = n2(size * 0.36)
+  const gap = n2(size * 0.1)
+  const p = pctOf(o.fill)
+  const lit = color && p > 0 ? Math.ceil(p / 20) : 0
+  let body = ''
+  for (let i = 0; i < 5; i++) body += `<circle cx="${n2(d / 2 + i * (d + gap))}" cy="${n2(size / 2)}" r="${n2(d / 2)}" fill="${i < lit ? color : LIMIT_TRACK}"/>`
+  return { w: Math.ceil(5 * d + 4 * gap), h: size, body }
+}
+
+// The number style: a small dot of the level's colour by the number (it holds the tooltip).
+function dotBody(o) {
+  const w = Math.ceil(o.size * 0.45) + 1
+  return { w, h: o.size, body: `<circle cx="${n2(w / 2)}" cy="${n2(o.size / 2)}" r="${n2((o.size * 0.45) / 2)}" fill="${o.color ?? LIMIT_TRACK}"/>` }
+}
+
+// Two thin lines stacked, one per window (5h above, 7d below): `o.rows` [{ fill, color, pace }] in that order.
+function hairlinesBody(o) {
+  const { size } = o
+  const w = Math.round(size * 2.4)
+  const bh = size <= 16 ? 2 : 3
+  const gap = size <= 16 ? 3 : 4
+  const top = n2((size - (o.rows.length * bh + (o.rows.length - 1) * gap)) / 2)
+  let body = ''
+  o.rows.forEach((r, i) => {
+    const y = n2(top + i * (bh + gap))
+    const p = pctOf(r.fill)
+    body += `<rect x="0" y="${y}" width="${w}" height="${bh}" rx="${bh / 2}" fill="${LIMIT_TRACK}"/>`
+    if (r.color && p > 0) body += `<rect x="0" y="${y}" width="${n2(Math.max(bh, (w * p) / 100))}" height="${bh}" rx="${bh / 2}" fill="${r.color}"/>`
+    if (typeof r.pace === 'number') {
+      const x = Math.max(0.75, Math.min(w - 0.75, w * unit(r.pace)))
+      body += paceLine(x, y - 1.5, x, y + bh + 1.5)
+    }
+  })
+  return { w, h: size, body }
+}
+
+// numbers: 'off' never puts the number beside it, 'on' always (whatever line.limits.numbers says), 'opt' as
+// line.limits.numbers says. pace: the pace mark is always drawn. both: one picture for both windows.
+export const LIMIT_STYLE = Object.freeze({
+  ring: { draw: ringBody, numbers: 'off' },
+  'ring-text': { draw: ringBody, numbers: 'on' },
+  bar: { draw: barBody, numbers: 'opt' },
+  pillbar: { draw: pillbarBody, numbers: 'opt' },
+  blocks: { draw: blocksBody, numbers: 'opt' },
+  battery: { draw: batteryBody, numbers: 'opt' },
+  dots: { draw: dotsBody, numbers: 'opt' },
+  pace: { draw: barBody, numbers: 'opt', pace: true },
+  gauge: { draw: gaugeBody, numbers: 'opt' },
+  hairlines: { draw: hairlinesBody, numbers: 'opt', both: true },
+  number: { draw: dotBody, numbers: 'on' },
+})
+
+// '~2h41m' -> '2h 41m', '~3d16h' -> '3d 16h'.
+const resetWords = (reset) => String(reset ?? '').replace(/^~/, '').replace(/^(\d+[dh])(\d)/, '$1 $2')
+const shownPct = (w, mode) => (mode === 'left' ? Math.max(0, 100 - w.percent) : w.percent)
+
+// The tooltip of a window: '5h: 34% used · resets in 2h 41m', '7d: 4% left', or '5h: starts when a message is sent'
+// (a window with no reading, Anthropic's own wording). `w` is a windowChip (or undefined), `label` its name ('5h',
+// '7d'), `mode` used|left, `words`: { used, left, resets, none } in the person's language.
+export const LIMIT_WORDS = Object.freeze({ used: 'used', left: 'left', resets: 'resets in', none: 'starts when a message is sent' })
+export function limitTitle(w, label, words, mode = 'used') {
+  const W = { ...LIMIT_WORDS, ...(words ?? {}) }
+  if (!w || typeof w.percent !== 'number') return `${label}: ${W.none}`
+  const reset = resetWords(w.reset)
+  return `${label}: ${shownPct(w, mode)}% ${mode === 'left' ? W.left : W.used}${reset ? ` · ${W.resets} ${reset}` : ''}`
+}
+
+// The text beside the picture: the percent ('34%', or left in mode left) when `numbers`, the reset countdown
+// ('2h 41m') when `reset`, both, or ''; a window with no reading -> '–'.
+export function limitNumber(w, numbers, reset, mode = 'used') {
+  if (!numbers && !reset) return ''
+  if (!w || typeof w.percent !== 'number') return '–'
+  const r = reset ? resetWords(w.reset) : ''
+  return [numbers ? `${shownPct(w, mode)}%` : '', r].filter(Boolean).join(' ') || '–'
+}
+
+// The cells the text beside takes: the text it holds now, one cell a character (a band cell, about 8.8 px, is wider
+// than the Desktop's proportional digits and letters, so the count itself leaves a little air). Until 2026-12 this was
+// the most it could ever hold ('100%' and '6d 23h', 4 and 7 cells), which left a wide gap after a short figure; now a
+// figure that gains a digit (9% -> 10%) widens the part by a cell, and the line after it moves by that cell. The band
+// keeps the widest a part reached in a turn (`minCells`), so a countdown that loses a digit does not move it back.
+const textCellsOf = (s) => [...String(s ?? '')].length
+
+// One window (or, for a style drawing both, the two) in a style. w: windowChip or undefined, or for a `both` style an
+// array of [label, windowChip|undefined]; o: { size (small|medium|large), color (threshold|fixed), fixed (the part's
+// own colour), cap (round|flat), pace (off|on), numbers (on|off), reset (on|off), mode (used|left), warn, crit,
+// label, words, title (a tooltip of its own: the context and token parts), num (a text beside of its own, shown where
+// the percent would be), minCells (the least width: the widest this part was drawn in the turn) }. -> { style, svg:
+// { source, width, height }, title, num (the text beside it, '' for none), level (of the used percent; the highest of
+// both), cells (the width in band cells, picture and text, at least minCells) }, or undefined for the text style or
+// one unknown.
+export function limitDraw(style, w, o = {}) {
+  const S = LIMIT_STYLE[style]
+  if (!S) return undefined
+  const size = LIMIT_SIZE_PX[o.size] ?? LIMIT_SIZE_PX.medium
+  const mode = o.mode === 'left' ? 'left' : 'used'
+  const numbers = S.numbers === 'on' ? true : S.numbers === 'off' ? false : o.numbers !== 'off'
+  const reset = S.numbers !== 'off' && o.reset === 'on'
+  const list = S.both ? (Array.isArray(w) ? w : []) : [[o.label ?? w?.label ?? '', w]]
+  const rows = list.map(([label, x]) => {
+    const used = x && typeof x.percent === 'number' ? x.percent : undefined
+    return {
+      label,
+      x,
+      used,
+      fill: used === undefined ? undefined : mode === 'left' ? 100 - used : used,
+      color: limitColor(used, o.color, Array.isArray(o.fixed) ? undefined : o.fixed, o.warn, o.crit),
+      pace: (S.pace || o.pace === 'on') && x && typeof x.elapsed === 'number' ? (mode === 'left' ? 1 - x.elapsed : x.elapsed) : undefined,
+    }
+  })
+  if (S.both && Array.isArray(o.fixed) && o.color === 'fixed') rows.forEach((r, i) => r.used !== undefined && (r.color = o.fixed[i] ?? r.color))
+  const one = rows[0] ?? { fill: undefined, color: undefined, pace: undefined }
+  const pic = S.draw({ size, cap: o.cap === 'flat' ? 'flat' : 'round', fill: one.fill, color: one.color, pace: one.pace, rows })
+  const title = typeof o.title === 'string' && o.title !== '' ? o.title : rows.map((r) => limitTitle(r.x, r.label, o.words, mode)).join(' | ')
+  const own = typeof o.num === 'string' && o.num !== '' && numbers && rows.every((r) => r.used !== undefined)
+  const num = own ? o.num : rows.map((r) => limitNumber(r.x, numbers, reset, mode)).filter(Boolean).join(' ')
+  const levels = rows.map((r) => limitLevel(r.used, o.warn, o.crit))
+  const level = ['crit', 'warn', 'ok'].find((l) => levels.includes(l)) ?? 'dim'
+  const least = typeof o.minCells === 'number' && Number.isFinite(o.minCells) ? o.minCells : 0
+  const cells = Math.max(least, Math.ceil(pic.w / LIMIT_CELL_PX) + (num ? 1 + textCellsOf(num) : 0))
+  return { style, svg: { source: svgDoc(pic.w, pic.h, title, pic.body), width: pic.w, height: pic.h }, title, num, level, cells }
 }

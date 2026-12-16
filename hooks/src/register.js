@@ -34,7 +34,7 @@ import { registerReset, resetNotePrompt, resetOnUsage, resetResetFlow } from './
 import { registerStats, cacheOnPrompt, statsReset, statsSessionStart, statsStepEnd, statsStepStart } from './stats-flow.mjs'
 import { registerTidy, tidySessionStart } from './tidy-flow.mjs'
 import { askWithDeadline, registerAsk } from './ask.mjs'
-import { cfgGet, configSessionStart, registerConfig } from './config.mjs'
+import { cfgGet, configSessionStart, registerConfig, nowMs } from './config.mjs'
 import { overlapObserve, overlapReset } from './overlap.mjs'
 import { handoffAfter, handoffOnPrompt, handoffReset, handoffTurnComplete } from './handoff-nudge.mjs'
 import { rowSessionEnd, rowSessionStart, rowStepEnd, rowStepStart, rowTurnComplete } from './agent-row.mjs'
@@ -42,9 +42,11 @@ import { addLanguageVote, resetLang, resolveLang } from './lang.mjs'
 import { progressAfter, progressObserve, progressReset } from './progress.mjs'
 import { panesReset, panesSessionStart, registerPanes } from './crew-panes.mjs'
 import { avNote, avReset, avSessionStart, avTurnComplete, registerAgentView } from './agent-view.mjs'
-import { registerUi, uiNoteContext, uiNoteMainStep, uiSessionStart, uiTouch } from './crew-ui.mjs'
+import { registerTerminalMascot, tmToolEnd, tmToolStart } from './terminal-mascot.mjs'
+import { registerUi, uiMascotTurnEnd, uiNoteContext, uiNoteMainStep, uiSessionStart, uiTouch } from './crew-ui.mjs'
 import { guardAfter, guardCheck, guardNudge, guardSessionEnd, guardSessionStart, guardWants, registerGuard } from './guard.mjs'
 import { handoffOfferMarker, handoffOfferNote, handoffOfferStart } from './handoff-offer.mjs'
+import { mtOnPrompt, mtPromptDone, mtSessionStart, mtTurnComplete, registerMessageTime } from './message-time.mjs'
 import { nightMeasure, nightNoteActivity, nightQuietNow, nightReset, nightSessionStart, nightSkipped, nightTurnComplete, registerNight } from './night.mjs'
 import {
   compactNoteActivity,
@@ -154,7 +156,7 @@ function askLoad($) {
         asks.ultraOpus = ultraOpus
       }
       askSid = sid
-      const now = await $.clock.now()
+      const now = await nowMs($)
       for (const k of await $.store.keys()) {
         if (k.startsWith(ASK_STORE_PREFIX) && k !== ASK_STORE_PREFIX + sid && askStateStale(await $.store.get(k), now)) await $.store.delete(k)
       }
@@ -169,7 +171,7 @@ async function askSave($) {
   await askLoad($)
   if (askSid === undefined) return
   try {
-    await $.store.set(ASK_STORE_PREFIX + askSid, { ...asks, savedAt: await $.clock.now() })
+    await $.store.set(ASK_STORE_PREFIX + askSid, { ...asks, savedAt: await nowMs($) })
   } catch (err) {
     // Remembered for this module's lifetime only.
   }
@@ -203,7 +205,7 @@ async function findHit($, rateLimits, cfg) {
 }
 
 async function ageNotice($, usage) {
-  const now = await $.clock.now()
+  const now = await nowMs($)
   if (!ageToasted && typeof usage.startedAt === 'number' && now - usage.startedAt >= SESSION_AGE_TOAST_MS) {
     ageToasted = true
     const lang = await resolveLang($)
@@ -217,7 +219,7 @@ async function askUser($, hit) {
     const lang = await resolveLang($)
     // The ultra-saver is offered here and nowhere else on its own; unanswered counts as "not now", never as a yes.
     const answers = [t(lang, 'answer_on'), t(lang, 'answer_ultra'), t(lang, 'answer_not_now'), t(lang, 'answer_never')]
-    const now = await $.clock.now()
+    const now = await nowMs($)
     const left = hit.resetsAt ? Date.parse(hit.resetsAt) - now : 0
     const duration = left > 0 ? formatDuration(left, unitsFor(lang)) : ''
     const reset = duration !== '' ? t(lang, 'reset_in', { duration }) : ''
@@ -362,7 +364,7 @@ async function offerAdvisor($) {
     } catch (err) {
       // No store: treated as never asked.
     }
-    const now = await $.clock.now()
+    const now = await nowMs($)
     if (!advisorOfferAllowed(stored, now)) return
     const lang = await resolveLang($)
     const answers = [t(lang, 'advisor_answer_on'), t(lang, 'advisor_answer_later'), t(lang, 'advisor_answer_never')]
@@ -394,7 +396,7 @@ async function offerAdvisor($) {
 // TURN_STALE_MS, and a turn started by a background notification never pass through prompt.submit
 // at the right time. Both marks go stale so a lost turn.complete cannot block questions for good.
 async function turnInFlight($) {
-  const now = await $.clock.now()
+  const now = await nowMs($)
   const byPrompt = lastPromptAt > lastCompleteAt && now - lastPromptAt < TURN_STALE_MS
   const byStep = lastStepAt > lastCompleteAt && now - lastStepAt < STEP_STALE_MS
   return byPrompt || byStep
@@ -405,7 +407,7 @@ async function statusText($) {
   const lang = await resolveLang($)
   const units = unitsFor(lang)
   const usage = await $.session.usage()
-  const now = await $.clock.now()
+  const now = await nowMs($)
   const parts = [t(lang, saver ? 'status_on' : 'status_off') + (ultra ? t(lang, 'status_ultra') : '') + (asks.never ? t(lang, 'status_snoozed') : '')]
   for (const w of usage.rateLimits) {
     const left = w.resetsAt ? Date.parse(w.resetsAt) - now : 0
@@ -432,6 +434,7 @@ async function ownsSaver($) {
 export function register(on) {
   on('session.start', async ($, e, next) => {
     resetState()
+    await mtSessionStart($) // the message time: before the resumed transcript's rows can be drawn
     await handoffOfferMarker($)
     const result = await next(e)
     try {
@@ -474,7 +477,8 @@ export function register(on) {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    lastPromptAt = await $.clock.now()
+    const mtSeq = await mtOnPrompt($, e) // the message time (message-time.js), before the row can be drawn
+    lastPromptAt = await nowMs($)
     compactNoteActivity()
     nightNoteActivity(lastPromptAt, true)
     // Only what the person types counts: task notifications, peer sessions, schedules, and other
@@ -489,7 +493,7 @@ export function register(on) {
       await cacheOnPrompt($)
     }
     const notes = [await compactNudge($), guardNudge(), ...(await handoffOnPrompt($, e)), handoffOfferNote()].filter((n) => n !== undefined)
-    return next(notes.length === 0 ? e : { ...e, context: [...(e.context ?? []), ...notes] })
+    return mtPromptDone(mtSeq, await next(notes.length === 0 ? e : { ...e, context: [...(e.context ?? []), ...notes] }))
   })
 
   on('session.measure', async ($, e, next) => {
@@ -509,8 +513,10 @@ export function register(on) {
     // A subagent's end: the notice and the agent view (hooks/src/agent-view.js); the main loop's end is noted.
     await avTurnComplete($, e)
     if (e.agentId === undefined) {
-      lastCompleteAt = await $.clock.now()
+      lastCompleteAt = await nowMs($)
       nightNoteActivity(lastCompleteAt, false)
+      uiMascotTurnEnd($)
+      mtTurnComplete()
       uiTouch($)
       const usage = await $.session.usage()
       await uiNoteContext($, usage)
@@ -530,7 +536,7 @@ export function register(on) {
 
   on('turn.step', async function* ($, e, next) {
     if (e.agentId === undefined) {
-      lastStepAt = await $.clock.now()
+      lastStepAt = await nowMs($)
       compactNoteActivity('step')
       nightNoteActivity(lastStepAt, true)
       uiNoteMainStep(e)
@@ -616,7 +622,18 @@ export function register(on) {
     // shell hook cannot run.
     const reminder = await progressObserve($, e)
     const overlap = await overlapObserve($, e)
-    const result = await next(request)
+    // The terminal mascot's pose follows the main loop's call running now (hooks/src/terminal-mascot.js).
+    const tmCall = tmToolStart(e)
+    let result
+    try {
+      result = await next(request)
+    } finally {
+      try {
+        if (tmCall) tmToolEnd(tmCall, await nowMs($))
+      } catch (err) {
+        // The mascot is decoration: the call's result stands.
+      }
+    }
     if (typeof e.agentId === 'string') avNote($, e.agentId)
     const handoff = await handoffAfter($, e, result)
     if (guard === undefined && reminder === undefined && overlap === undefined && handoff === undefined) return result
@@ -664,6 +681,7 @@ export function register(on) {
   registerAsk(on)
   registerConfig(on)
   registerCompact(on)
+  registerTerminalMascot(on) // before registerUi: the outer AbovePrompt hook, it puts the terminal mascot beside the band
   // The saver word at the end of the Desktop status line: off -> saver -> ultra-saver -> off. A press does not
   // touch the "never ask" answer (that stays with /saver on|off and the question).
   // The press has no $ of its own here: it flips the flags and marks the mode to be stored on the next tool call.
@@ -682,6 +700,26 @@ export function register(on) {
     ultra = false
     ultraOpus = false
     return 'toast_saver_off'
+  }, (level) => {
+    // The settings panel's choice of one level (off | saver | ultra), with the same flags as the press above.
+    // Undefined when nothing changes (no toast then).
+    const now = ultra ? 'ultra' : saver ? 'saver' : 'off'
+    if (level === now || !['off', 'saver', 'ultra'].includes(level)) return undefined
+    modeSet = true
+    modeDirty = true
+    if (level === 'ultra') {
+      saver = true
+      ultra = true
+      return 'toast_ultra_on'
+    }
+    ultra = false
+    ultraOpus = false
+    if (level === 'saver') {
+      saver = true
+      return now === 'ultra' ? 'cmd_ultra_off' : 'cmd_on'
+    }
+    saver = false
+    return 'toast_saver_off'
   })
   registerPanes(on)
   registerAgentView(on)
@@ -690,4 +728,5 @@ export function register(on) {
   registerStats(on)
   registerGuard(on)
   registerNight(on)
+  registerMessageTime(on)
 }

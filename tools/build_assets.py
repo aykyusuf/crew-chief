@@ -52,6 +52,9 @@ def claude_md_section():
     policy = re.sub(r"</?crew-chief-policy>\n?", "", policy)
     policy = policy.replace("crew-chief is installed. ", "")
     policy = policy.replace("crew-chief:", "")
+    # browser-researcher is plugin-only (it needs the plugin-level browser-guard hook): a project copy does not offer it.
+    policy = re.sub(r"^- (crew-chief:)?browser-researcher .*\n", "", policy, flags=re.M)
+    policy = re.sub(r"; pages the researcher lists under `unreachable` then go to browser-researcher \([^)]*\)", "", policy)
     policy = policy.replace("load the crew-routing skill first.", "load the crew-routing skill first if it is installed.")
     policy = policy.replace("Tiers (agent type, default model/effort):", "Tiers (agents in .claude/agents, default model/effort):")
     return (
@@ -62,13 +65,17 @@ def claude_md_section():
     )
 
 
+PLUGIN_ONLY_AGENTS = {"browser-researcher"}
+
+
 def build(out_dir):
     agents_out = os.path.join(out_dir, "agents")
     hooks_out = os.path.join(out_dir, "hooks")
     os.makedirs(agents_out)
     os.makedirs(hooks_out)
     for fname in sorted(os.listdir(os.path.join(ROOT, "agents"))):
-        if fname.endswith(".md"):
+        # browser-researcher needs the plugin-level browser-guard hook (a project copy only carries the read-only guard).
+        if fname.endswith(".md") and fname[:-3] not in PLUGIN_ONLY_AGENTS:
             with open(os.path.join(ROOT, "agents", fname)) as f:
                 text = f.read()
             with open(os.path.join(agents_out, fname), "w") as f:

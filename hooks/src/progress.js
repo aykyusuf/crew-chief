@@ -7,6 +7,7 @@
 //   - after 10 calls without a report the call's result carries the same reminder the shell hook would send,
 //     but only when jq is missing, so an agent never gets it twice.
 // Any failure leaves the call alone.
+import { nowMs } from './config.mjs'
 import { INTRO_AT_CALL, freshPct, introText, nudgeText, observe, parseReport } from './progress-logic.mjs'
 
 let progressAgents = new Map()
@@ -23,7 +24,7 @@ export function progressReset() {
 export async function progressObserve($, e) {
   try {
     if (typeof e.agentId !== 'string' || e.agentId === '') return undefined
-    const now = await $.clock.now()
+    const now = await nowMs($)
     const report = e.tool === 'Bash' && parseReport(e.command) !== null
     const due = observe(progressAgents, e.agentId, e.tool, e.command, now)
     if (report) {
@@ -49,7 +50,7 @@ export async function progressPct($, agentId) {
   try {
     const entry = progressAgents.get(agentId)
     if (!entry) return undefined
-    return freshPct(entry, await $.clock.now())
+    return freshPct(entry, await nowMs($))
   } catch (err) {
     return undefined
   }
@@ -66,7 +67,7 @@ export async function progressInfo($, agentId) {
   try {
     const entry = progressAgents.get(agentId)
     if (!entry) return undefined
-    const pct = freshPct(entry, await $.clock.now())
+    const pct = freshPct(entry, await nowMs($))
     if (pct === undefined) return undefined
     return { pct, step: typeof entry.step === 'string' && entry.step !== '' ? entry.step : undefined }
   } catch (err) {
@@ -81,7 +82,7 @@ export async function progressEstimate($, agentId) {
   try {
     const entry = progressAgents.get(agentId)
     if (!entry || typeof entry.pct !== 'number') return undefined
-    return { pct: entry.pct, stale: freshPct(entry, await $.clock.now()) === undefined }
+    return { pct: entry.pct, stale: freshPct(entry, await nowMs($)) === undefined }
   } catch (err) {
     return undefined
   }

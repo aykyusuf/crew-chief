@@ -50,7 +50,7 @@ case "$1" in
     if [ "$rf" = 4 ] && [ "$rt" != 4 ]; then
       note="crew-chief: the session just moved from $from to $to. Fable's thinking from before the switch is not readable by you: before continuing, restate the current goal, plan and next step from the conversation and the handoff files (STATUS.md, tasks.json) instead of assuming earlier reasoning."
     elif [ "$rt" -gt "$rf" ] && [ "$rf" != 0 ]; then
-      note="crew-chief: the session just moved to $to, a more expensive model. Keep this context for decisions: hand file reading, log reading and searches to the cheap subagents (scanner, deep-reader)."
+      note="crew-chief: the session just moved to $to, a more expensive model. Keep this context for decisions: hand file reading, log reading and searches to the cheap subagents (scanner, deep-reader), and web research to researcher."
     fi
     [ -n "$note" ] || exit 0
     jq -nc --arg t "$note" '{hookSpecificOutput: {hookEventName: "PostModelSwitch", additionalContext: $t}}'

@@ -17,6 +17,7 @@
 // The config is read once per session. Gate state lives in memory, with a copy in the plugin store (one key
 // per session) so a plugin reload or worker respawn mid-session keeps approved retries; it ends with the session.
 // A speed bump, not a security boundary. Any failure lets the call through (fail open).
+import { nowMs } from './config.mjs'
 import { resolveLang } from './lang.mjs'
 import { t } from './saver-i18n.mjs'
 import {
@@ -223,7 +224,7 @@ async function guardGateLoad($) {
     const sid = await $.session.id()
     if (typeof sid !== 'string' || !sid) return
     st.sid = sid
-    const now = await $.clock.now()
+    const now = await nowMs($)
     const ttl = Math.max(st.config.confirmTtlMs, st.config.ssh.ttlMs)
     gateRestore(st.gate, await $.store.get(GATE_STORE_PREFIX + sid), now, ttl)
     for (const k of await $.store.keys()) {
@@ -262,7 +263,7 @@ export function guardLogList() {
 async function guardLogPush($, kind, text) {
   try {
     const log = guardState.log
-    log.push({ at: await $.clock.now(), kind, text: clipText(text, 160) })
+    log.push({ at: await nowMs($), kind, text: clipText(text, 160) })
     if (log.length > 50) log.splice(0, log.length - 50)
   } catch (err) {
     // The log is cosmetic.
@@ -392,7 +393,7 @@ export async function guardCheck($, e) {
     await guardLogPush($, 'deny', v.text + ' (read-only agent)')
     return { deny: readOnlyDenyMessage(v) }
   }
-  const now = await $.clock.now()
+  const now = await nowMs($)
   const key = callKey(e.agentId, e.tool, e)
   const d = touches.length > 0 ? gateDecide(st.gate, touches, { mode: ssh.mode, loop: e.agentId, readOnly, now, ttlMs: ssh.ttlMs, command: e.command }) : { action: 'pass' }
   if (d.action === 'deny' && d.kind === 'readonly') {

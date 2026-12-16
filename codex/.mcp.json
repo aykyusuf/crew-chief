@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "crew-chief": {
+      "command": "node",
+      "args": ["server.mjs"],
+      "cwd": "./"
+    }
+  }
+}

@@ -58,6 +58,13 @@ ns_exclude() {
 }
 
 # The night folder this call is about: the session's folder in this repo, else its pointer, else the one running night here.
+# ns_nocaff_warn [extra]: a one-line warning when no keep-awake process was started. Only on macOS, where caffeinate is
+# expected; elsewhere crew-chief has no keep-awake tool to miss, so it stays quiet.
+ns_nocaff_warn() {
+  [ "$(uname -s 2>/dev/null)" = Darwin ] || return 0
+  echo "WARNING: caffeinate was not found, so nothing keeps the Mac awake: the night run may pause when it sleeps.$1"
+}
+
 ns_dir() {
   if [ -n "$SID" ]; then
     if [ -f "$ROOT/night/$SID8/state.json" ] && [ "$(nl_get "$ROOT/night/$SID8" .session)" = "$SID" ]; then _r="$ROOT/night/$SID8"; else _r=$(nl_dir_of "$SID"); fi
@@ -180,6 +187,7 @@ case "$cmd" in
     echo "deadline: $(fmt_local "$deadline") (epoch $deadline); wrap-up from $(fmt_local "$softwrap")"
     echo "git: $GITP; forbidden: $(printf '%s' "$forb" | jq -r 'if length == 0 then "none" else join(", ") end')"
     [ -n "$pid" ] && [ "$pid" != 0 ] && echo "caffeinate: pid $pid keeps the machine awake until 10 min after the deadline"
+    [ -z "$pid" ] || [ "$pid" = 0 ] && ns_nocaff_warn "  Keep it plugged in and awake (Desktop: Keep computer awake)."
     ;;
 
   resume)
@@ -220,6 +228,7 @@ case "$cmd" in
     nl_summary "$(nl_get "$DIR" .root)"
     nl_event "$DIR" night "resumed ($status -> $new), original deadline $(fmt_local "$deadline")"
     echo "night resumed: $DIR; deadline stays $(fmt_local "$deadline") (epoch $deadline)"
+    [ -z "$pid" ] || [ "$pid" = 0 ] && ns_nocaff_warn
     ;;
 
   get)

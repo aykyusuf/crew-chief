@@ -50,12 +50,42 @@ fi
 files=$(printf '%s\n' "$files" | grep -v '^$' | head -200)
 [ -n "$files" ] || exit 0
 
+# The diff the commit will make: a plain `git commit` commits the index (staged changes only, so unstaged work in
+# progress does not count); with -a / --all or a `git add` in the same command the working tree goes in, so HEAD.
+CREW_CHIEF_SECMAP_DIFF=cached
+if [ -n "$added" ] || printf '%s' "$cmd" | grep -qE '[[:space:]](-a|--all|-[a-zA-Z]*a[a-zA-Z]*)([[:space:]]|$)'; then
+  CREW_CHIEF_SECMAP_DIFF=head
+fi
+export CREW_CHIEF_SECMAP_DIFF
+gdiff() {
+  if [ "$CREW_CHIEF_SECMAP_DIFF" = cached ]; then git -C "$top" diff --cached "$@"; else git -C "$top" diff HEAD "$@"; fi
+}
+
 here=$(dirname "$0")
+[ -f "$here/gate-log.sh" ] && . "$here/gate-log.sh" || gate_log() { :; }
 # shellcheck disable=SC2086
 hits=$(printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 sh "$here/security-map.sh" match "$top" 2>/dev/null)
 [ -n "$hits" ] || exit 0
 
-# How much changed in the risky files: lines added + removed against HEAD (staged and unstaged), a file not in HEAD
+# No risk map yet: build one in the background for the next look (never delays or changes this answer).
+# Not when the same command stages files (git add, commit -a): the map file could land in that commit.
+# The map the gate makes on its own is kept out of a later `git add -A` by one line in .git/info/exclude (never
+# .gitignore; the real git dir, so worktrees work; added once; any failure is ignored).
+map_exclude() {
+  _p=$(git -C "$top" rev-parse --git-path info/exclude 2>/dev/null) || return 0
+  case "$_p" in /*) ;; *) _p="$top/$_p" ;; esac
+  mkdir -p "$(dirname "$_p")" 2>/dev/null || return 0
+  grep -qxE '/?\.crew-chief/security-map\.json' "$_p" 2>/dev/null && return 0
+  if [ -s "$_p" ] && [ "$(tail -c 1 "$_p" | wc -l | tr -d ' ')" = 0 ]; then printf '\n' >> "$_p" 2>/dev/null; fi
+  printf '.crew-chief/security-map.json\n' >> "$_p" 2>/dev/null
+  return 0
+}
+if [ ! -f "$top/.crew-chief/security-map.json" ] && ! printf '%s' "$cmd" | grep -qE 'git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+add([[:space:]]|$)|[[:space:]](--all|-[a-zA-Z]*[aA][a-zA-Z]*)([[:space:]]|$)'; then
+  map_exclude
+  ( sh "$here/security-map.sh" scan "$top" >/dev/null 2>&1 & ) 2>/dev/null
+fi
+
+# How much changed in the risky files: lines added + removed in the commit's diff (see gdiff), a file not in HEAD
 # counts as new with all its lines. Small, plain edits (most commits) are not stopped: a review there rarely finds
 # anything (Anthropic's code review numbers: under 50 changed lines about a third of reviews find something, 0.5
 # issues on average), and the cost is real.
@@ -63,7 +93,7 @@ lines=0
 newfiles=0
 for f in $(printf '%s\n' "$hits" | cut -f2 | sort -u); do
   if git -C "$top" cat-file -e "HEAD:$f" 2>/dev/null; then
-    c=$(git -C "$top" diff HEAD --numstat -- "$f" 2>/dev/null | awk '{ a += ($1 ~ /^[0-9]+$/ ? $1 : 0) + ($2 ~ /^[0-9]+$/ ? $2 : 0) } END { print a + 0 }')
+    c=$(gdiff --numstat -- "$f" 2>/dev/null | awk '{ a += ($1 ~ /^[0-9]+$/ ? $1 : 0) + ($2 ~ /^[0-9]+$/ ? $2 : 0) } END { print a + 0 }')
   else
     newfiles=$((newfiles + 1))
     c=$(wc -l < "$top/$f" 2>/dev/null | tr -d ' ')
@@ -80,7 +110,7 @@ n=$(printf '%s\n' "$hits" | cut -f2 | sort -u | wc -l | tr -d ' ')
 
 # Small is not the same as harmless: a removed permission check or user input added to a query is two lines. So the
 # changed lines themselves (added and removed) are matched against the content rules; any hit means a real look.
-risky_lines=$(for f in $(printf '%s\n' "$hits" | cut -f2 | sort -u); do git -C "$top" diff HEAD -U0 -- "$f" 2>/dev/null; done | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | sed 's/^[-+]//' | sh "$here/security-map.sh" content 2>/dev/null | cut -f1 | sort -u | tr '\n' ' ')
+risky_lines=$(for f in $(printf '%s\n' "$hits" | cut -f2 | sort -u); do gdiff -U0 -- "$f" 2>/dev/null; done | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | sed 's/^[-+]//' | sh "$here/security-map.sh" content 2>/dev/null | cut -f1 | sort -u | tr '\n' ' ')
 # Every commit that touches these files is held once (user, 2026-11-21: the hold is cheap, the review is Claude's
 # call). Size and the risky patterns in the changed lines only shape the hint in the message.
 if [ "$lines" -lt 10 ] && [ "$newfiles" -eq 0 ] && [ "$heavy" = no ] && [ -z "$risky_lines" ]; then
@@ -90,14 +120,21 @@ else
 fi
 
 state="$CLAUDE_PLUGIN_DATA/security-gate"
-# Keyed on the command only: after a review and its fixes the staged diff changes, and the identical retry must still pass.
-key=$(printf '%s\n%s' "$top" "$cmd" | cksum 2>/dev/null | tr ' ' '-')
+# Keyed on the command and the session; the state file keeps the risky files of the hold. The identical retry passes
+# when its risky files are among them: after a review and its fixes the diff changes, and a file that was risky only
+# because of a pattern the fix removed drops out; a newly staged risky file is not among them and is held again.
+hitfiles=$(printf '%s\n' "$hits" | cut -f2 | sort -u)
+sid=$(printf '%s' "$input" | jq -r '.session_id // empty | strings' 2>/dev/null)
+key=$(printf '%s\n%s\n%s' "$top" "$cmd" "$sid" | cksum 2>/dev/null | tr ' ' '-')
 [ -n "$key" ] || exit 0
-if [ -f "$state/$key" ] && [ -n "$(find "$state/$key" -mmin -240 2>/dev/null)" ]; then
+glkind="$(printf '%s' "${cats% }" | tr ' ' ',')${hint:+:small}$([ "$newfiles" -gt 0 ] && echo :new)"
+if [ -f "$state/$key" ] && [ -n "$(find "$state/$key" -mmin -240 2>/dev/null)" ] \
+   && printf '%s\n' "$hitfiles" | awk 'NR == FNR { s[$0] = 1; next } !($0 in s) { bad = 1 } END { exit bad }' "$state/$key" - 2>/dev/null; then
+  gate_log security-gate passed-retry "$glkind" "$sid"
   exit 0
 fi
 mkdir -p "$state" 2>/dev/null || exit 0
-: > "$state/$key" 2>/dev/null || exit 0
+printf '%s\n' "$hitfiles" > "$state/$key" 2>/dev/null || exit 0
 find "$state" -type f -mmin +240 -delete 2>/dev/null
 
 newnote=""
@@ -116,4 +153,5 @@ If you review, use crew-chief:security-reviewer at the smallest setting that fit
 - effort xhigh: only for a large change that spans auth, money and data together right before it ships, or when the user asks. xhigh costs about 2.5 times high for a small gain; never use it by default.
 Name the categories above in the brief, fix what it finds and tell the user, then retry the identical commit command. Do not ask the user because of this message.
 EOF
+gate_log security-gate held "$glkind" "$sid"
 exit 2

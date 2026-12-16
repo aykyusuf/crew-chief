@@ -149,11 +149,11 @@
   "frontend-ui-engineering": {
     "repo": "addyosmani/agent-skills",
     "path": "skills/frontend-ui-engineering",
-    "commit": "8c99fa36d90068c82d547f7c12a9d67a3e95f4ee",
+    "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
     "license": "MIT",
-    "fetched": "2026-11-20",
+    "fetched": "2026-11-27",
     "modified": false,
-    "sha256": "f36880b780b330f3b1e25a38ed0a7d5113a9c94582d862156822a8efc2dd06e0"
+    "sha256": "b94fa328dc637ff2d9311ca3127129ea28d88dfaf37e6d77606fedf0e311a0fd"
   },
   "interaction-design": {
     "repo": "wshobson/agents",

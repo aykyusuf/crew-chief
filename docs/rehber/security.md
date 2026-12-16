@@ -1,6 +1,6 @@
 # Güvenlik incelemesi ve doğrulama kapısı
 
-Salt-okunur `security-reviewer`, risk haritası, commit kapısı ve commit öncesi doğrulama kapısı.
+Salt-okunur `security-reviewer`, risk haritası, commit kapısı, commit öncesi doğrulama kapısı ve kapıların yerel karar kaydı.
 
 [← README](../../README.tr.md) · [English](../guide/security.md)
 
@@ -11,8 +11,18 @@ Ayrı, salt-okunur bir ajan, **`security-reviewer`** (varsayılan Opus medium; y
 - **`/crew-chief:security [staged | branch | <yol ya da aralık> | map]`** kapsamdaki güvenlikle ilgili dosyaları bulur, neye dokunduklarına göre model ve effort'u seçer, ajana brief verir, bulduklarını raporlar ve düzeltme önerir.
 - **Risk haritası: `.crew-chief/security-map.json`.** `scripts/security-map.sh scan` projenin güvenlikle ilgili dosyalarını kategori ve gerekçeyle listeler; ucuz yol ve içerik regex'leriyle (model çağrısı yok; eşleşme bakma sebebidir, bulgu değil). Elle eklediğin girdiler (`"manual": true` ya da bir `"glob"`) her yeniden taramada korunur. Claude'un yazdığı ve eşleşen yeni dosya var olan haritaya eklenir (Write ve Edit üzerinde PostToolUse); 7 günden eski harita oturum başında arka planda yeniden taranır. Haritanın git'e girip girmeyeceği senin seçimin.
 - **Commit kapısı.** `scripts/security-gate.sh` (Bash üzerinde PreToolUse), commit'e girecek dosyalar (staged, `-a` ya da aynı komuttaki bir `git add`) güvenlikle ilgiliyse Claude'un `git commit`'ine bakar. Böyle her commit kısa bir karar rehberiyle bir kez durdurulur (durdurmak ucuzdur: Claude gerek görmedikçe hiçbir ajan çalışmaz): önce bir incelemeye hiç gerek var mı (çoğu commit'te yok: mekanik düzenlemeler, testler, metin, davranışı koruyan refactor), varsa en küçük uygun model ve effort (xhigh asla varsayılan değil). Değişikliğin boyutu ve değişen satırlardaki riskli kalıplar (silinen bir yetki kontrolü, sorguya eklenen girdi, para hesabı) ipucu olarak yazılır; küçük ve düz bir değişiklik "büyük ihtimalle inceleme gerekmez" diye işaretlenir. Dosya ve satır kuralları Türkçe alan kelimelerini de tanır (odeme, tahsilat, fatura, bakiye, kur, doviz, altin, kasa, fiyat, tutar, yetki, sifre, oturum). Aynı komutun 4 saat içinde tekrarı geçer. Yalnızca Claude'un commit'lerini görür, terminalde senin yazdıklarını görmez. `CREW_CHIEF_SECURITY_GATE=off` kapatır.
+- **Kapı bir inceleme uyarısıdır, sert bir denetim değildir.** Yalnızca Claude'un Bash aracının doğrudan çalıştırdığı `git commit`'i görür ve aynı komutun tekrarı 4 saat geçer. Diğer biçimleri kaçırabilir: `bash -c "git commit ..."`, `$(git commit ...)`, `/usr/bin/git commit`, `git --no-pager commit`, merge, cherry-pick, am ve rebase, `cd baska-repo && git commit` (oturumun reposuna bakar) ve herhangi bir yerinde `--dry-run` yazan komut. Güvenlik sınırı olarak ona güvenme.
 - **Saver.** Normal saver onu high'da tutar (yalnızca xhigh ve max high'a iner); ultra saver Opus'ta çalıştırmadan önce sana sorar (cevap yoksa: Sonnet high).
 
 ## Doğrulama kapısı
 
 Claude'un `git commit`'inden önce crew-chief, bu oturumda son commit'ten beri bir test, build ya da kontrol (ya da `verifier`, `reviewer`, `ui-tester` ajanı) çalışıp çalışmadığına bakar. Varsayılan `observe`: commit çalışır, Claude'a mesajda neyin doğruladığını yazması söylenir (`Verified: npm test (42 passed)` ya da `Verified: not run (docs only)`). `enforce` commit'i oturum başına en fazla iki kez durdurur; `off` kapatır. `CREW_CHIEF_VERIFY_GATE` ya da `.claude/crew-chief.json` içinde `"verify.gate"` ile ayarlanır.
+
+## Kapı karar kaydı
+
+Yanlış alarmlar geç fark edilmek yerine ölçülebilsin diye güvenlik kapısı, iki UI kapısı (`ui-write-check`, `ui-brief-check`) ve doğrulama kapısı her karar için bir satır yazar: bir durdurma, bir durdurmanın hemen ardından geçen tekrar, adı konmuş bir muafiyet (proje dışındaki bir UI dosyası, `ui-implementer`'ın yazdığı dosya, UI kelimeleri içeren ama yalnızca doküman yazan bir brief; yalnızca kapı aksi halde durduracakken sayılır) ya da doğrulama kapısının observe notu (`noted`; hiç durdurmaz). Düz geçişler kaydedilmez.
+
+- **Bir satırda ne var:** zaman, kapı, karar (`held`, `passed-retry`, `exempt`, `noted`), kaba bir tür (güvenlik kapısı için risk kategorileri artı `new` ya da `small`, UI kapıları için dosya uzantısı ya da ajan türü, doğrulama kapısı için `observe` ya da `enforce`) ve tekrarlar sayılabilsin diye kapı + türün kısa bir parmak izi. Komut, commit mesajı, dosya yolu, dosya adı, brief ya da sır **asla** yazılmaz.
+- **Nerede:** `~/.claude/plugins/data/<plugin>/gate-log/<yyyy-aa>/<oturum kimliğinin ilk 8 karakteri>.tsv`; oturum başına bir dosya, her biri en fazla 2000 satır; 90 günden eski ay klasörleri silinir (günde en fazla bir kez bakılır). Makineden asla çıkmaz: hiçbir yere gönderilmez.
+- **Okumak:** `sh <plugin klasörü>/scripts/gate-log.sh summary [gün]` (varsayılan 14 gün; Claude'dan çalıştırmasını da isteyebilirsin) her kapı için durdurma, geçen tekrar ve muafiyet sayılarını (`noted` ayrı, oranın dışında), tekrar oranını (passed-retry bölü held: 1'e yakınsa durdurma çoğunlukla geçiştiriliyor, büyük ihtimalle yanlış alarm), en sık durdurulan beş türü ve oturum sayısını yazar. Sayılar kayıt noktaları kadar iyidir: kapıların hiç bakmadığı geçişler sayılmaz.
+- **Silmek:** `gate-log` klasörünü sil; bir sonraki durdurmada yeniden oluşur. Plugin'i kaldırmak onu plugin'in diğer verileriyle birlikte siler.

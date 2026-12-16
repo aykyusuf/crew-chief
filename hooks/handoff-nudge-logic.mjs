@@ -43,8 +43,19 @@ export function writtenPath(call) {
   return call && typeof call === 'object' ? call.file_path ?? call.notebook_path : undefined
 }
 
+// A `git commit` the command runs: at a command position (start, after ; & | ( a backtick or a newline, or inside
+// `sh|bash|zsh|dash -c "..."`), optionally behind `then`, `else`, `do`, `!`, `{`, VAR=value words and the wrappers
+// rtk, env, timeout, command, sudo, nice with their arguments; -c/-C values may be quoted. Text that only mentions a
+// commit (inside quotes, an echo or a printf fixture) does not count.
+const COMMIT_RE = new RegExp(
+  String.raw`(?:^|[;&|(` + '`' + String.raw`\n]|\b(?:ba|z|da)?sh\s+(?:-\w+\s+)*-c\s+["'])\s*` +
+    String.raw`(?:(?:then|else|do)\s+|!\s*|\{\s+)*` +
+    String.raw`(?:(?:\w+=\S*|(?:rtk|env|timeout|command|sudo|nice)(?:\s+(?!git\b)\S+)*?)\s+)*` +
+    String.raw`git\s+(?:(?:-c|-C)\s+(?:"[^"]*"|'[^']*'|[^\s"'])+\s+|--\S+\s+)*commit\b`,
+)
+
 export function isCommit(command) {
-  return typeof command === 'string' && /\bgit\s+(?:(?:-c|-C)\s+\S+\s+|--\S+\s+)*commit\b/.test(command) && !/--dry-run/.test(command)
+  return typeof command === 'string' && COMMIT_RE.test(command) && !/--dry-run/.test(command)
 }
 
 // Whether the person's message may state a lasting rule (English or Turkish). A hint to Claude, not a verdict:
@@ -71,6 +82,9 @@ export function newState() {
     lastAt: undefined, // when the last ordinary reminder went out
     lastFiles: 0, // the file count at that moment
     unanswered: 0, // ordinary reminders since the handoff files were last written
+    head: undefined, // the project repo's HEAD sha as last seen, to tell a real commit from text that mentions one
+    gitOff: undefined, // the folder where git gave no answer: not asked again this session
+    bashCalls: 0, // main-session Bash calls that were no commit, to refresh `head` every few
     limitDone: false,
     enforced: false, // the extra turn (mode turn) was used for the current stretch
   }

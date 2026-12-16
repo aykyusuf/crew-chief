@@ -8,7 +8,7 @@
 //   - mode `turn`: after unanswered reminders, one extra turn at the end of an answer asks for the update.
 // It never writes the files, never asks a question and never stops a call. Any failure says nothing.
 import { findHandoff } from './handoff.mjs'
-import { cfgGet } from './config.mjs'
+import { cfgGet, nowMs } from './config.mjs'
 import { compactActivity, compactBusy } from './compact-flow.mjs'
 import {
   EVENT_CAP,
@@ -28,11 +28,13 @@ import {
 } from './handoff-nudge-logic.mjs'
 
 let hs = newState()
+let gitTop // the project's git root, once found
 let known // { at, paths: string[] } or { at, paths: [] } when the project has no handoff files
 
 export function handoffReset() {
   hs = newState()
   known = undefined
+  gitTop = undefined
 }
 
 async function config($) {
@@ -46,7 +48,7 @@ async function config($) {
 
 // The handoff files this project has, looked up at most every two minutes (crew-handoff may create them mid-session).
 async function handoffPaths($) {
-  const now = await $.clock.now()
+  const now = await nowMs($)
   if (known !== undefined && now - known.at < 120_000) return known.paths
   const h = await findHandoff($)
   known = { at: now, paths: h ? [h.status, h.tasks, h.progress].filter(Boolean) : [] }
@@ -89,19 +91,68 @@ async function root($) {
   }
 }
 
+// The project repo's HEAD sha (the repo the handoff files live in), or undefined when it cannot be told.
+async function projectHead($, paths) {
+  const dir = String(paths[0]).replace(/\/[^/]*$/, '') || '/'
+  if (hs.gitOff === dir) return undefined
+  try {
+    if (gitTop === undefined) {
+      const r = await $.process.run(['git', '-C', dir, 'rev-parse', '--show-toplevel'], { timeoutMs: 3000 })
+      const top = r && r.exitCode === 0 ? String(r.stdout ?? '').trim() : ''
+      if (top !== '') gitTop = top
+    }
+    if (gitTop !== undefined) {
+      const r = await $.process.run(['git', '-C', gitTop, 'rev-parse', 'HEAD'], { timeoutMs: 3000 })
+      const sha = r && r.exitCode === 0 ? String(r.stdout ?? '').trim() : ''
+      if (sha !== '') return sha
+    }
+  } catch (err) {
+    // Treated as no answer below.
+  }
+  hs.gitOff = dir // not a repo, or git failed: do not start git again for this folder until the state resets
+  return undefined
+}
+
+// Remembers HEAD while nothing is being committed, so the next commit has something to be compared with.
+async function seedHead($, paths) {
+  if (hs.head === undefined) hs.head = await projectHead($, paths)
+}
+
+// Whether a command that looks like a commit moved the project's HEAD. When HEAD cannot be read or there was nothing to
+// compare with, the command's own text decides (true).
+async function headMoved($, paths) {
+  const cur = await projectHead($, paths)
+  if (cur === undefined) return true
+  const prev = hs.head
+  hs.head = cur
+  return prev === undefined || prev !== cur
+}
+
 // Called from the mod's tool.call hook after the call ran. `result` is what the call returned. Returns the note to
 // add to that result, or undefined.
 export async function handoffAfter($, e, result) {
   try {
     if (result && result.deny !== undefined) return undefined
     const watched = WRITE_TOOLS.has(e.tool) || e.tool === 'AskUserQuestion' || (e.tool === 'Bash' && isCommit(e.command))
-    if (!watched) return undefined
+    if (!watched) {
+      // A commit made elsewhere (a subagent, a pull, the terminal) moves HEAD: every 10th plain Bash call of the main
+      // session takes the new sha without a note, so a later failed commit does not look like a commit.
+      if (e.tool === 'Bash' && (typeof e.agentId !== 'string' || e.agentId === '') && hs.head !== undefined) {
+        hs.bashCalls += 1
+        if (hs.bashCalls % 10 === 0 && (await config($)).mode !== 'off') {
+          const paths = await handoffPaths($)
+          if (paths.length > 0) hs.head = (await projectHead($, paths)) ?? hs.head
+        }
+      }
+      return undefined
+    }
     const cfg = await config($)
     if (cfg.mode === 'off') return undefined
     const paths = await handoffPaths($)
     if (paths.length === 0) return undefined
     const main = typeof e.agentId !== 'string' || e.agentId === ''
-    const now = await $.clock.now()
+    const now = await nowMs($)
+    if (e.tool !== 'Bash') await seedHead($, paths)
     if (WRITE_TOOLS.has(e.tool)) {
       const kind = noteCall(hs, e, await root($), now)
       if (kind === 'wrote') {
@@ -116,11 +167,15 @@ export async function handoffAfter($, e, result) {
       sentOrdinary(hs, now)
       return text
     }
-    if (!main || hs.events >= EVENT_CAP || compactBusy()) return undefined
     if (e.tool === 'Bash') {
+      // HEAD is taken even when no note goes out (a subagent, the cap reached, a compaction under way), so a later
+      // failed commit of the main session does not look like a commit.
+      const moved = await headMoved($, paths)
+      if (!main || hs.events >= EVENT_CAP || compactBusy() || !moved) return undefined
       hs.events += 1
       return eventText('commit')
     }
+    if (!main || hs.events >= EVENT_CAP || compactBusy()) return undefined
     // AskUserQuestion: Claude asked, the person answered.
     if (result && result.result !== undefined) {
       hs.events += 1
@@ -142,7 +197,8 @@ export async function handoffOnPrompt($, e) {
     if (cfg.mode === 'off') return notes
     const paths = await handoffPaths($)
     if (paths.length === 0) return notes
-    const now = await $.clock.now()
+    const now = await nowMs($)
+    await seedHead($, paths)
     if (!compactBusy()) {
       if (typed && hs.events < EVENT_CAP && looksLikeRule(e.text)) {
         hs.events += 1
@@ -178,7 +234,7 @@ export async function handoffTurnComplete($, e) {
     if (cfg.mode !== 'turn' || compactBusy()) return
     const paths = await handoffPaths($)
     if (paths.length === 0) return
-    const now = await $.clock.now()
+    const now = await nowMs($)
     if (!enforceDue(hs, cfg, now)) return
     const seen = compactActivity()
     $.clock.after(8000, async () => {
@@ -187,7 +243,7 @@ export async function handoffTurnComplete($, e) {
         const agents = await $.agent.list().catch(() => [])
         if (Array.isArray(agents) && agents.some((a) => a.status === 'pending' || a.status === 'running')) return
         if (await writtenMeanwhile($, paths)) return
-        const at = await $.clock.now()
+        const at = await nowMs($)
         if (!enforceDue(hs, cfg, at)) return
         hs.enforced = true
         $.ui.log('handoff: asking for an update after unanswered reminders', { to: 'debug' })

@@ -86,12 +86,29 @@ cmd_match() {
     {
       path_hits "$rel"
       if is_code "$rel"; then
-        added=$(git -C "$proj" diff --cached -U0 -- "$rel" 2>/dev/null | grep -E '^\+' | grep -vE '^\+\+\+ ')
+        # Staged and unstaged tracked changes against HEAD (a deleted file shows as all removed lines); with
+        # CREW_CHIEF_SECMAP_DIFF=cached (the gate, for a plain `git commit`) the staged changes only, and the staged text.
+        if [ "${CREW_CHIEF_SECMAP_DIFF:-}" = cached ]; then
+          d=$(git -C "$proj" diff --cached -U0 -- "$rel" 2>/dev/null)
+        else
+          d=$(git -C "$proj" diff HEAD -U0 -- "$rel" 2>/dev/null) || d=$(git -C "$proj" diff --cached -U0 -- "$rel" 2>/dev/null)
+        fi
+        added=$(printf '%s\n' "$d" | grep -E '^\+' | grep -vE '^\+\+\+ ')
         if [ -n "$added" ]; then
           printf '%s\n' "$added" | content_hits
+        elif [ "${CREW_CHIEF_SECMAP_DIFF:-}" = cached ] && git -C "$proj" cat-file -e ":$rel" 2>/dev/null; then
+          git -C "$proj" show ":$rel" 2>/dev/null | head -c 200000 | content_hits
         elif [ -f "$proj/$rel" ]; then
           head -c 200000 "$proj/$rel" 2>/dev/null | content_hits
         fi
+        # A deleted check is a risk too: removed lines count for auth and payments only (a deleted md5( or eval( is not).
+        # A removed line that comes back among the added lines (moved or reformatted code) is not a deletion.
+        printf '%s\n' "$d" | awk '
+          { t = substr($0, 2); gsub(/^[ \t]+|[ \t]+$/, "", t) }
+          /^\+\+\+ / || /^--- / { next }
+          /^\+/ { add[t] = 1; next }
+          /^-/ { n++; rem[n] = substr($0, 2); key[n] = t }
+          END { for (i = 1; i <= n; i++) if (!(key[i] in add)) print rem[i] }' | content_hits | grep -E '^(auth|payments)[[:space:]]'
       fi
       map_hits "$proj" "$rel"
     } | sort -u | while IFS='	' read -r cat why; do
@@ -132,8 +149,8 @@ cmd_scan() {
         version: 1,
         updated: $now,
         entries: ($kept + ($found | group_by(.path) | map({path: .[0].path, category: (map(.category) | unique | join(",")), reason: (map(.reason) | unique | join("; "))})))
-      }' > "$m.tmp" 2>/dev/null && mv "$m.tmp" "$m"
-  rm -f "$tmp" "$m.tmp"
+      }' > "$m.$$.tmp" 2>/dev/null && mv "$m.$$.tmp" "$m"
+  rm -f "$tmp" "$m.$$.tmp"
 }
 
 cmd_hook() {

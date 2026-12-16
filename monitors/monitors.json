@@ -1,0 +1,7 @@
+[
+  {
+    "name": "crew-bridge",
+    "command": "node \"${CLAUDE_PLUGIN_ROOT}/codex/bridge.mjs\" monitor",
+    "description": "Notify this session about signed messages for a paired project"
+  }
+]

@@ -15,7 +15,7 @@
 // Read-only agents. ui-designer (its spec under .crew-chief/design/) and ui-scout (REFS.md and screenshots under
 // .crew-chief/refs/) may write that one folder; that exception lives in scripts/readonly-guard.sh, not here: this list
 // only decides that a rule that would ask the user is a plain deny for them, since an agent cannot be asked.
-export const READONLY_AGENTS = ['scanner', 'deep-reader', 'reviewer', 'security-reviewer', 'verifier', 'researcher', 'critic', 'ui-smoke', 'planner', 'ui-designer', 'ui-scout']
+export const READONLY_AGENTS = ['scanner', 'deep-reader', 'reviewer', 'security-reviewer', 'verifier', 'researcher', 'browser-researcher', 'critic', 'ui-smoke', 'planner', 'ui-designer', 'ui-scout']
 export const MAX_RULES = 100
 export const MAX_PATTERN = 300
 export const MAX_STATE = 500
@@ -1054,7 +1054,7 @@ export function gateDecide(state, touches, { mode, loop, readOnly, now, ttlMs, c
   const fresh = touches.filter((t) => t.host !== undefined && !state.contacted.has(lk + '\u0000' + t.host)).map((t) => t.host)
   const key = commandKey(loop, command)
   const at = state.commands.get(key)
-  const retry = at !== undefined && now - at <= ttlMs
+  const retry = at !== undefined && now >= at && now - at <= ttlMs
   const base = { hosts, why, unknown, loop: lk, key, firstHosts: [...new Set(fresh)] }
   if (mode === 'warn') {
     if (fresh.length) return { ...base, action: 'warn', kind: 'first' }
@@ -1147,7 +1147,8 @@ export function gateRestore(state, snap, now, ttlMs) {
     if (entryOk(e) && !state.contacted.has(e[0])) state.contacted.set(e[0], e[1])
   }
   for (const e of Array.isArray(snap.commands) ? snap.commands.slice(-MAX_STATE) : []) {
-    if (entryOk(e) && now - e[1] <= ttlMs && !state.commands.has(e[0])) state.commands.set(e[0], e[1])
+    // A command dated after now (a clock that fell back to a counter) is left out too: it must not stay fresh forever.
+    if (entryOk(e) && e[1] <= now && now - e[1] <= ttlMs && !state.commands.has(e[0])) state.commands.set(e[0], e[1])
   }
   capMap(state.contacted)
   capMap(state.commands)
@@ -1160,7 +1161,7 @@ export function gateSnapshotStale(snap, now) {
 
 export function isFresh(state, key, now, ttlMs) {
   const at = state.commands.get(key)
-  return at !== undefined && now - at <= ttlMs
+  return at !== undefined && now >= at && now - at <= ttlMs // a time ahead of now (a clock that stepped back) is not fresh
 }
 
 export function markCommand(state, key, now) {

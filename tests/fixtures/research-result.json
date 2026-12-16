@@ -1,0 +1,30 @@
+{
+  "group": "g1",
+  "question": "Which glTF loaders in three.js support Draco compression?",
+  "claims": [
+    {
+      "id": "g1-1",
+      "claim": "GLTFLoader decodes Draco-compressed meshes through DRACOLoader.",
+      "url": "https://threejs.org/docs/#examples/en/loaders/GLTFLoader",
+      "accessed": "2026-11-30",
+      "quote": "A DRACOLoader instance to decode compressed mesh data.",
+      "source_type": "official",
+      "stance": "supports",
+      "confidence": "high",
+      "inference": false
+    },
+    {
+      "id": "g1-2",
+      "claim": "The decoder files must be served | hosted separately.",
+      "url": "https://example.org/draco",
+      "accessed": "2026-12-01",
+      "quote": "The decoder path\nmust point to the folder | that holds the files.",
+      "source_type": "blog",
+      "stance": "neutral",
+      "confidence": "low",
+      "inference": true
+    }
+  ],
+  "gaps": ["searched for KTX2 plus Draco together, found nothing"],
+  "stop_reason": "answered"
+}

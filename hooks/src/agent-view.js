@@ -16,7 +16,7 @@
 // open pane alone; it is never written, stored, logged or sent, and is dropped when the pane closes.
 // Any failure leaves the turn, the call and the engine's own drawing alone.
 import { resolveLang } from './lang.mjs'
-import { cfgGet } from './config.mjs'
+import { cfgGet, nowMs } from './config.mjs'
 import { rowAgentFacts, rowRefreshSurfaces, rowTimeline } from './agent-row.mjs'
 import { progressStats } from './progress.mjs'
 import { uiAskStart, uiAsking } from './crew-ui.mjs'
@@ -99,6 +99,17 @@ function avFresh() {
 
 let avState = avFresh()
 let avLang = 'en' // the language of the last refresh, for the one line drawn without one
+// The close probe (`/crew-ui why`, paneCloseText in hooks/src/crew-panes.js): how the agents pane was last drawn
+// (the surface, its seat, the edges a widget is anchored on) and how many drawings it has had this session. Words
+// and counts only, nothing the pane shows. Kept from the mod's load on, across sessions.
+let avPaneSeen = { renders: 0, surface: undefined, placement: undefined, edges: undefined }
+
+export function avPaneSeenText() {
+  const p = avPaneSeen
+  if (p.renders === 0) return 'not drawn since the mod loaded'
+  const edges = Array.isArray(p.edges) ? `[${p.edges.join(',')}]` : 'n/a'
+  return `last drawn on ${p.surface ?? '?'} placement ${p.placement ?? 'n/a'} anchoredEdges ${edges}; ${p.renders} drawings`
+}
 
 function avStopTick() {
   try {
@@ -203,7 +214,7 @@ async function avAnnounce($, e, now) {
 // own notice then), a subagent's run is remembered for the pane and, maybe, announced.
 export async function avTurnComplete($, e) {
   try {
-    const now = await $.clock.now()
+    const now = await nowMs($)
     if (e.agentId === undefined) {
       avState.mainEndedAt = now
       return
@@ -226,7 +237,7 @@ export async function avTurnComplete($, e) {
 async function avRefresh($) {
   try {
     if (!avState.open && avState.band.open.length === 0) return
-    const now = await $.clock.now()
+    const now = await nowMs($)
     avState.lastRefreshAt = now
     const lang = await resolveLang($)
     avLang = lang
@@ -368,6 +379,17 @@ const AV_TONE = { ok: { color: 'success' }, warn: { color: 'warning' }, crit: { 
 // The pane's drawing, from the last refresh only (no reads here). The terminal and VS Code get the same tree;
 // a tint marks the picked row on the Desktop app, a ▸ elsewhere. Text wraps: nothing the person needs is cut.
 export function avTree($, e) {
+  try {
+    const edges = e.props?.anchoredEdges
+    avPaneSeen = {
+      renders: avPaneSeen.renders + 1,
+      surface: typeof e.surface === 'string' ? e.surface : undefined,
+      placement: typeof e.props?.placement === 'string' ? e.props.placement : undefined,
+      edges: Array.isArray(edges) ? edges.filter((x) => typeof x === 'string').slice(0, 4) : undefined,
+    }
+  } catch (err) {
+    // Only a note for /crew-ui why.
+  }
   const { Box, Text, Button, Input, Markdown } = $.ui.resolve(e)
   const desktop = e.surface === 'desktop'
   const lang = avLang
@@ -382,15 +404,21 @@ export function avTree($, e) {
   const line = (children, props = {}) => Box({ flexDirection: 'row', alignItems: 'center', gap: 1, ...props, children })
   const linkButton = (key, text, onPress) => Button({ key, plain: true, dimColor: true, onPress, children: [Text({ size: 'footnote', children: [text] })] })
   const snap = avState.snapshot
+  // A close control of the pane's own (the Desktop app draws it as its native close at the pane's edge), so the
+  // pane closes from inside it too, not only from the engine's mark, Esc or /crew-agents again.
+  const closeButton = Button({ key: 'pane-close', role: 'dismiss', label: t(lang, 'view_close'), dimColor: true, onPress: () => avPaneClose($) })
   // No refresh behind it: the session restarted (/clear, /resume) under a pane that stayed on screen.
-  if (!snap) return col([mute(t(lang, 'view_reopen'))], { paddingX: 1 })
-  const children = []
-
   // The counts, as small chips.
-  if (snap.chips.length > 0) {
+  const counts = () => {
+    if (!snap) return mute(t(lang, 'view_reopen'))
+    if (snap.chips.length === 0) return mute(t(lang, 'view_none'))
     const chip = (c) => Box({ borderStyle: 'round', borderColor: CARD_LOOK.border, paddingX: 1, children: [one(c.text, { ...toned(c.tone), size: 'footnote', weight: 'medium' })] })
-    children.push(line(snap.chips.map(chip), { flexWrap: 'wrap' }))
-  } else children.push(mute(t(lang, 'view_none')))
+    return line(snap.chips.map(chip), { flexWrap: 'wrap' })
+  }
+  // A minimized pane on the Desktop app (a widget): clicks may not reach it, so it reads at a glance, the counts alone.
+  if (e.props?.placement === 'widget') return col([counts()], { paddingX: 1 })
+  if (!snap) return col([mute(t(lang, 'view_reopen')), closeButton], { paddingX: 1 })
+  const children = [line([closeButton], { justifyContent: 'flex-end' }), counts()]
 
   // The list: running first, then finished; each row one button, its time and tokens at the right edge.
   const selected = avState.selected
@@ -814,7 +842,7 @@ async function avPaneSend($, id, value, done) {
   notes.delete(id)
   let at
   try {
-    at = await $.clock.now()
+    at = await nowMs($)
   } catch (err) {
     at = avState.lastRefreshAt
   }
@@ -907,16 +935,33 @@ async function avOpenPane($) {
 }
 
 // A band row was pressed (the user's pick, 2026-11-15): that agent's steps and report open in the side pane,
-// not under the row. An open pane just switches to it.
+// not under the row. An open pane just switches to it; a press on the agent it already shows closes it (the
+// button was a one-way open before: a second press only refreshed, so it never closed; user, 2026-11-29).
 export async function avBandOpenPane($, id) {
-  avState.selected = id
-  avState.detailStale = true
   if (avState.open && (await avPaneOpen($))) {
+    if (avState.selected === id) return avPaneClose($)
+    avState.selected = id
+    avState.detailStale = true
     avRefresh($)
     return
   }
+  avState.selected = id
+  avState.detailStale = true
   const opened = await avOpenPane($)
   if (!opened.ok) avToast($, 'band_pane_deny', { reason: opened.reason.slice(0, 120) })
+}
+
+// Closes the agents pane (its own Close button, or a second press on the same agent's inspect button). The state
+// is cleared here: the mod's own $.ui.close does not reach the mod's own ui.close hook (hooks/src/crew-panes.js;
+// seen in the test engine), and a pane the engine had already dropped must leave nothing running either.
+async function avPaneClose($) {
+  try {
+    await $.ui.close({ id: AV_PANE_ID })
+  } catch (err) {
+    // Not open, or refused: the state goes either way.
+  }
+  avClosed()
+  avRedraw($)
 }
 
 // Called from the mod's session.start: the command exists from the first moment.

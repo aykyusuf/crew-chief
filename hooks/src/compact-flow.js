@@ -24,7 +24,7 @@ import { open } from './coord.mjs'
 import { findHandoff } from './handoff.mjs'
 import { statsNoteBoundary } from './stats-flow.mjs'
 import { resolveLang } from './lang.mjs'
-import { cfgGet, cfgState, projectConfig, projectConfigSet } from './config.mjs'
+import { cfgGet, cfgState, projectConfig, projectConfigSet, nowMs } from './config.mjs'
 import { askWithDeadline } from './ask.mjs'
 import { nightAfterCompaction } from './night.mjs'
 import { uiAnswerOpen } from './crew-ui.mjs'
@@ -372,7 +372,7 @@ async function askAndPlan($, why) {
       return 'unavailable'
     }
     if (answer === answers[0]) {
-      ck.plan = { approvedAt: await $.clock.now(), retries: 0 }
+      ck.plan = { approvedAt: await nowMs($), retries: 0 }
       return 'approved'
     }
     if (answer === answers[2]) {
@@ -675,7 +675,7 @@ async function prune($, dir, prefix, keep) {
 
 async function backupSummary($, summary) {
   const dir = `${await dataDir($)}/compact-summaries`
-  const path = `${dir}/${backupName('compact', await $.clock.now())}`
+  const path = `${dir}/${backupName('compact', await nowMs($))}`
   await $.fs.write(path, summary + '\n')
   await safe(() => $.process.run(['chmod', '600', path]), undefined)
   await prune($, dir, 'compact', SUMMARIES_KEPT)
@@ -708,7 +708,7 @@ async function copyTranscriptIfNeeded($) {
   const path = await transcriptPath($)
   if (!path) return
   const dir = `${await dataDir($)}/transcripts`
-  const copy = `${dir}/${backupName('session', await $.clock.now(), 'jsonl')}`
+  const copy = `${dir}/${backupName('session', await nowMs($), 'jsonl')}`
   await safe(async () => {
     await $.process.run(['mkdir', '-p', dir])
     await $.process.run(['cp', '-p', path, copy])

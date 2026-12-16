@@ -62,7 +62,9 @@ def main():
         r = run(h, d, p, "crew-chief:implementer", UI)
         check("the identical retry passes", r.returncode == 0 and r.stderr == "", f"{r.returncode} {r.stderr!r}")
         r = run(h, d, p, "crew-chief:implementer", UI + " Also the footer.")
-        check("a different brief is held back again", r.returncode == 2)
+        check("a reworded brief with the same description passes (held once per call)", r.returncode == 0 and r.stderr == "", f"{r.returncode} {r.stderr!r}")
+        r = run(h, d, p, "crew-chief:implementer", UI, desc="Restyle the footer")
+        check("a different description is held back again", r.returncode == 2)
         r = run(h, d, p, "crew-chief:implementer-hard", UI)
         check("same brief, other agent type, is a different call", r.returncode == 2)
 
@@ -76,11 +78,15 @@ def main():
         check("ui-scout gets a UI brief without the profile, untouched", r.returncode == 0 and r.stderr == "", f"{r.returncode} {r.stderr!r}")
         r = run(h, d, p, "ui-scout", "Find references for the new site's hero in Hero.tsx")
         check("bare ui-scout type is untouched too", r.returncode == 0 and r.stderr == "", f"{r.returncode} {r.stderr!r}")
+        r = run(h, d, p, "crew-chief:browser-researcher", "Open the landing page of https://example.com in Chrome and quote its pricing table. " + UI)
+        check("browser-researcher gets a brief with UI words, untouched", r.returncode == 0 and r.stderr == "", f"{r.returncode} {r.stderr!r}")
+        r = run(h, d, p, "browser-researcher", "Read the JavaScript-only search page for Hero.tsx examples")
+        check("bare browser-researcher type is untouched too", r.returncode == 0 and r.stderr == "", f"{r.returncode} {r.stderr!r}")
         r = run(h, d, p, "ui-designer", "Design the landing page for the new site: palette, type, layout. " + UI)
         check("bare ui-designer type is untouched too", r.returncode == 0 and r.stderr == "", f"{r.returncode} {r.stderr!r}")
-        r = run(h, d, p, "implementer", "Build from the spec written by crew-chief:ui-designer in .crew-chief/design/site.md for src/components/Hero.tsx")
+        r = run(h, d, p, "implementer", "Build from the spec written by crew-chief:ui-designer in .crew-chief/design/site.md for src/components/Hero.tsx", desc="spec build")
         check("a brief that only mentions ui-designer is still a UI brief for implementer (held back)", r.returncode == 2, f"{r.returncode}")
-        r = run(h, d, p, "implementer", "Use UI profile immersive. " + UI)
+        r = run(h, d, p, "implementer", "Use UI profile immersive. " + UI, desc="named profile")
         check("naming the profile does not make implementer the right agent", r.returncode == 2)
 
         h2, d2, p2 = world("ui-noprofile", None)
@@ -112,14 +118,14 @@ def main():
         for text, ui in (("bu landing page için hero bölümünü yenile", True), ("arayüzü yeniden düzenle", True), ("Make the dashboard darker", True),
                          ("Flutter widget for the cart: lib/cart/cart_view.dart", True), ("Port the SwiftUI settings view", True),
                          ("Add a column to the users table", False), ("Fix the build script", False), ("Refactor the guild module", False)):
-            r = run(h6, d6, p6, "implementer", text)
+            r = run(h6, d6, p6, "implementer", text, desc=text)
             check(f"detection: {text[:40]!r} -> {'UI' if ui else 'not UI'}", (r.returncode == 2) == ui, f"{r.returncode}")
         for text, ui in (("kahve dükkanı için tek sayfalık bir landing sayfası yap, index.html olarak", True), ("bana bir web sitesi yap", True),
                          ("ana sayfayı yenile", True), ("giriş sayfası hazırla", True), ("login ekranı yap", True), ("Build a website for the bakery", True),
                          ("create the homepage", True), ("write index.html", True), ("Add Settings.vue", True), ("tasarım yap bana", True),
                          ("backend API endpoint yaz", False), ("veritabanı şemasını düzelt", False), ("add a migration for the orders table", False),
                          ("the guild module needs tests", False), ("write a python script to rename files", False)):
-            r = run(h6, d6, p6, "implementer", text)
+            r = run(h6, d6, p6, "implementer", text, desc=text)
             check(f"widened detection: {text[:44]!r} -> {'UI' if ui else 'not UI'}", (r.returncode == 2) == ui, f"{r.returncode}")
         r = run(h6, d6, p6, "implementer", "fix it", desc="Build the admin dashboard")
         check("the description counts too", r.returncode == 2)

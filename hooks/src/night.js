@@ -16,7 +16,7 @@
 // Every decision it takes by itself is one line in night/<sid8>/events.log ("<ISO time> mod <text>").
 import { resolveLang } from './lang.mjs'
 import { compactBusy, compactWanted, runningAgents } from './compact-flow.mjs'
-import { cfgState } from './config.mjs'
+import { cfgState, nowMs } from './config.mjs'
 import { resolveDataDir } from './handoff-offer-logic.mjs'
 import {
   NIGHT_DEFAULTS,
@@ -166,7 +166,7 @@ async function nightDefaultsOf($) {
 // One line into events.log. An append through the shell: the hooks append to the same file at the same time.
 async function nightEvent($, night, text) {
   try {
-    const line = nightEventLine(await $.clock.now(), text)
+    const line = nightEventLine(await nowMs($), text)
     await $.process.run(['sh', '-c', 'printf "%s\\n" "$1" >> "$2"', 'sh', line, `${night.dir}/events.log`], { timeoutMs: 5000 })
   } catch (err) {
     // The log is for the report; the night goes on without the line.
@@ -190,7 +190,7 @@ async function nightScript($, night, args) {
 // The open night (opening|armed|wrapup), or undefined. For the offers that are not made at night.
 export async function nightQuietNow($) {
   const night = await nightRead($)
-  return night && nightQuietState(night.state, await $.clock.now()) ? night : undefined
+  return night && nightQuietState(night.state, await nowMs($)) ? night : undefined
 }
 
 // Called first by askWithDeadline. While a night is open the question is never shown: returns the caller's night
@@ -212,7 +212,7 @@ export async function nightSkipped($, night, what) {
 
 async function nightHoldWrite($, night) {
   try {
-    await $.fs.write(`${night.dir}/hold`, nightHoldText(await $.clock.now()))
+    await $.fs.write(`${night.dir}/hold`, nightHoldText(await nowMs($)))
     nightHoldOn = true
   } catch (err) {
     // Without the hold the Stop hook may block the update turn; the compaction then retries.
@@ -316,7 +316,7 @@ async function nightLimit($, night, rateLimits) {
 }
 
 async function nightNudge($, night, reason) {
-  const now = await $.clock.now()
+  const now = await nowMs($)
   nightNudges = nightRecentNudges(nightNudges, now)
   if (!nightNudgeAllowed(nightNudges, now)) {
     if (!nightCapLogged) {
@@ -344,7 +344,7 @@ async function nightWatchdog($, night) {
     deadline: st.deadline,
     reportDone: Boolean(st.reportDone),
     fallbackDone: nightFallbackFired.has(night.dir),
-    nowMs: await $.clock.now(),
+    nowMs: await nowMs($),
     lastActivityMs: nightLastActivity,
     inFlight: nightInFlight,
     compactBusy: compactBusy(),
@@ -372,7 +372,7 @@ export async function nightSessionStart($) {
   const night = await nightRead($)
   if (night && nightQuietStatus(night.state.status)) {
     nightSeenActive.add(night.dir)
-    nightLastActivity = await $.clock.now()
+    nightLastActivity = await nowMs($)
     nightArm($)
   }
 }
@@ -398,7 +398,7 @@ export async function nightAfterCompaction($) {
   if (!night || !nightArmedStatus(night.state.status)) return
   await nightHoldClear($, night)
   const gen = nightGen
-  const at = await $.clock.now()
+  const at = await nowMs($)
   $.clock.after(NIGHT_WAKE_DELAY_MS, async () => {
     if (gen !== nightGen) return
     if (nightInFlight && nightLastActivity > at) return // a turn already started
@@ -424,7 +424,7 @@ export function registerNight(on) {
     const word = String(e.args || '').trim().toLowerCase()
     const night = await nightRead($)
     if (!night) return { text: 'crew-chief night: no night in this session. Start one with /crew-chief:crew-night.' }
-    if (word === '' || word === 'status') return { text: nightStatusText(night.state, await $.clock.now(), await nightDefaultsOf($), night.dir) }
+    if (word === '' || word === 'status') return { text: nightStatusText(night.state, await nowMs($), await nightDefaultsOf($), night.dir) }
     if (word === 'off') {
       if (!nightQuietStatus(night.state.status)) return { text: `crew-chief night: the night is already ${night.state.status}; nothing to turn off.` }
       const r = await nightScript($, night, ['stop', '--reason', 'off'])

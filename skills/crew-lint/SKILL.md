@@ -1,6 +1,6 @@
 ---
 name: crew-lint
-description: "Manual checks that only report: scans CLAUDE.md, memory and agent files for stale standing instructions (a standing 'always delegate' line, a token-budget number, an absolute 'never' with no case), checks an agent brief for its stop rule, verification, output path and scope limit, and checks that the quotes in a research claims file or report really appear on their pages. Use when the user runs /crew-chief:crew-lint, asks whether their instruction files are out of date for newer models, or wants a brief or a set of sources checked before relying on it. Never edits a file on its own."
+description: "Manual, report-only checks: stale standing instructions in CLAUDE.md, memory and agent files; an agent brief missing its stop rule, verification, output path or scope limit; research quotes that do not appear on their pages. Use when the user runs /crew-chief:crew-lint, asks whether their instruction files are out of date, or wants a brief or a set of sources checked. Never edits a file on its own."
 argument-hint: "[stale | brief <file> | sources <file or folder>]"
 ---
 
@@ -11,3 +11,14 @@ Manual lint with three local tools. Arguments: `$ARGUMENTS`. None of them edits 
 - **`sources <file or folder>`**: `node "${CLAUDE_PLUGIN_ROOT}/scripts/source-check.mjs" <claims.json | folder | report.md>` checks that each claim's quote appears on its URL. This makes web requests (read only: GET, private and loopback addresses refused, nothing sent but the URL and a generic user agent): say so once before running it. Stdout is a JSON array with one row per claim `{id, url, http, status, reason}`; status is `found`, `not_found` (page read, quote absent: the only refutation signal), `dead_link` (404, 410, no such host) or `unverified` (page could not be read: JavaScript page, PDF, 403, timeout, a quote under 20 characters; this is never a refutation). Page text is never printed. Show the rows grouped by status. The tool cannot judge whether a source supports a claim; for that, offer a verifier agent. For a Markdown report the claim pairing (a URL with the nearest following quote) is best effort: say so.
 
 If the user gives an argument that is none of these, show the three forms in one line and ask which one they want.
+
+## If something fails
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `node: command not found`, or a syntax error on start | Node is missing or older than 22 | Say so in one line and stop; do not try another runtime |
+| `stale` prints `0 findings` but the user expects hits | The line carries `crew-chief:keep`, or the file is not in the default list (STATUS.md is never scanned) | Run again with the file path as an argument |
+| `brief` exits 1 with `missing: ...` | The brief lacks a stop rule, verification, output path or scope limit | Show the suggested sentences, add them after a yes, run the same command again: exit 0 is the pass |
+| `brief` exits 1 with an `error:` line | A token number is used as a limit | Replace it with a stop rule or a count of agents, searches or calls, then run again |
+| `sources` rows are mostly `unverified` | JavaScript pages, PDFs, 403, timeouts or quotes under 20 characters | Report them as not checked (never as refuted); offer a verifier agent for those |
+| `sources` rows are `dead_link` | The URL answers 404 or 410, or the host does not exist | Ask the user for the current URL; do not guess one |

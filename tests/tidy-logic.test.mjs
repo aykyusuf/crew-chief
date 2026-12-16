@@ -88,3 +88,112 @@ test('imports: @path lines count, e-mail addresses and code do not', () => {
   assert.equal(countImports('See @docs/style.md and\n@README.md\nmail me at a@b.com\n```\n@code/x.md\n```'), 2)
   assert.equal(countImports('no imports here'), 0)
 })
+
+import { STATUS_ARCHIVE_DAYS, splitStatus, statusArchiveBlock, statusLineDate } from '../hooks/tidy-logic.mjs'
+
+const TODAY = Date.UTC(2026, 11, 2) // 2026-12-02
+
+test('statusLineDate: a leading date or an (added ...) note; the newer wins; impossible dates do not count', () => {
+  assert.equal(statusLineDate('- 2026-11-21: did a thing'), Date.UTC(2026, 10, 21))
+  assert.equal(statusLineDate('- 2026-12-02 (evening): committed'), Date.UTC(2026, 11, 2))
+  assert.equal(statusLineDate('- 2026-11-21 NIGHT-30 spike 0 (claude -p):'), Date.UTC(2026, 10, 21))
+  assert.equal(statusLineDate('2026-11-21: no bullet'), Date.UTC(2026, 10, 21))
+  assert.equal(statusLineDate('1. **2026-10-01** numbered and bold'), Date.UTC(2026, 9, 1))
+  assert.equal(statusLineDate('- a rule (added 2026-10-05, Opus 5.5)'), Date.UTC(2026, 9, 5))
+  assert.equal(statusLineDate('- 2026-09-01: old, re-checked (added 2026-11-30, x)'), Date.UTC(2026, 10, 30))
+  assert.equal(statusLineDate('- see Decisions 2026-01-01 for why'), undefined) // a date in the middle is not the line's date
+  assert.equal(statusLineDate('- 2026-02-30: no such day'), undefined)
+  assert.equal(statusLineDate('- 2026-11-213 not a date'), undefined)
+  assert.equal(statusLineDate('- no date at all'), undefined)
+})
+
+const STATUS = [
+  '# P: status',
+  '',
+  'Last updated: 2026-01-01. This file describes the present.',
+  '',
+  '## Now',
+  '- 2026-12-01: fresh work',
+  '- 2026-10-01: old work',
+  '  (a) a detail line that belongs to it',
+  '  (b) another one',
+  '- undated line stays',
+  '- 2026-11-02: exactly 30 days old stays',
+  '- 2026-11-01: 31 days old moves',
+  '',
+  '```',
+  '- 2026-01-01: inside a fence with no entry above stays',
+  '```',
+  '',
+  '## Constraints (rules the user set)',
+  '- 2026-01-01, user: "never push" (a dated rule)',
+  '- do not touch X (added 2025-05-05, Opus)',
+  '',
+  '## Next',
+  '1. 2026-01-01: an old next step stays',
+  '',
+  '## Open questions',
+  '- 2026-01-01: old question stays',
+  '',
+  '## Failed attempts and lessons',
+  '- 2026-11-26: recent failure stays',
+  '- 2026-07-01: old failure moves',
+  '- A failure with no date stays',
+  '',
+  '## Decisions and assumptions',
+  '| Topic | Decision |',
+  '|---|---|',
+  '| 2026-01-01: old | stays |',
+  '- 2026-01-01: an old decision stays',
+  '',
+].join('\n')
+
+test('splitStatus: old Now and Failed attempts entries move with their detail lines; everything else stays', () => {
+  const r = splitStatus(STATUS, TODAY)
+  assert.equal(STATUS_ARCHIVE_DAYS, 30)
+  assert.equal(r.count, 3)
+  assert.deepEqual(r.bySection, { now: 2, failed: 1 })
+  assert.deepEqual(r.archived, [
+    { heading: 'Now', lines: ['- 2026-10-01: old work', '  (a) a detail line that belongs to it', '  (b) another one', '- 2026-11-01: 31 days old moves'] },
+    { heading: 'Failed attempts and lessons', lines: ['- 2026-07-01: old failure moves'] },
+  ])
+  for (const gone of ['old work', 'a detail line', '31 days old moves', 'old failure moves']) assert.ok(!r.keep.includes(gone), gone)
+  for (const kept of ['fresh work', 'undated line stays', 'exactly 30 days old stays', 'inside a fence with no entry above stays', 'recent failure stays', 'A failure with no date stays']) {
+    assert.ok(r.keep.includes(kept), kept)
+  }
+  // Nothing else changed: the kept text plus the moved lines is the original, line for line, in order.
+  const moved = new Set(r.archived.flatMap((a) => a.lines))
+  assert.deepEqual(r.keep.split('\n'), STATUS.split('\n').filter((l) => !moved.has(l)))
+})
+
+test('splitStatus: Constraints never move, dated or not, in English or Turkish, whatever the heading says', () => {
+  const old = '- 2020-01-01: an ancient rule\n- keep it (added 2020-01-01, x)\n  - 2020-01-01 indented under it\n'
+  for (const heading of ['## Constraints', '## Constraints (rules the user set)', '## Kısıtlar', '## Kisitlamalar', '### Now: constraints that still hold', '## Failed attempts (constraints learned)']) {
+    const text = `# S\n\n${heading}\n${old}\n## Decisions\n- 2020-01-01: d\n\n## Açık sorular\n- 2020-01-01: q\n`
+    const r = splitStatus(text, TODAY)
+    assert.equal(r.count, 0, heading)
+    assert.equal(r.keep, text, heading)
+  }
+})
+
+test('splitStatus: Turkish section names, CRLF kept, nothing old gives the text back unchanged', () => {
+  const tr = '## Şu an\r\n- 2026-01-01: eski iş\r\n- 2026-12-01: yeni iş\r\n\r\n## Başarısız denemeler\r\n- 2026-02-02: eski deneme\r\n'
+  const r = splitStatus(tr, TODAY)
+  assert.equal(r.count, 2)
+  assert.equal(r.keep, '## Şu an\r\n- 2026-12-01: yeni iş\r\n\r\n## Başarısız denemeler\r\n')
+  const fresh = '## Now\n- 2026-12-01: new\n'
+  assert.deepEqual(splitStatus(fresh, TODAY), { count: 0, keep: fresh, archived: [], bySection: { now: 0, failed: 0 } })
+  assert.equal(splitStatus('', TODAY).count, 0)
+})
+
+test('splitStatus: a fenced block under an old entry moves with it; a heading inside a fence is not a section', () => {
+  const text = '## Now\n- 2026-01-01: old with code\n```\n## Constraints\n```\n- 2026-12-01: new\n'
+  const r = splitStatus(text, TODAY)
+  assert.deepEqual(r.archived, [{ heading: 'Now', lines: ['- 2026-01-01: old with code', '```', '## Constraints', '```'] }])
+  assert.equal(r.keep, '## Now\n- 2026-12-01: new\n')
+})
+
+test('statusArchiveBlock: a dated heading and each section under its own title', () => {
+  const block = statusArchiveBlock([{ heading: 'Now', lines: ['- 2026-01-01: a'] }, { heading: 'Failed attempts', lines: ['- 2026-01-02: b'] }], TODAY)
+  assert.equal(block, '## 2026-12-02: moved from STATUS.md (older than 30 days)\n\n### Now\n- 2026-01-01: a\n\n### Failed attempts\n- 2026-01-02: b\n')
+})

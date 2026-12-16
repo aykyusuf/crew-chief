@@ -20,6 +20,8 @@ type Opts = {
   files?: Record<string, string> // path -> text; a path in this map exists
   mtimes?: Record<string, number>
   lines?: number[] // `wc -l` answers, in order
+  noGit?: boolean // `git rev-parse` fails (not a repo)
+  heads?: string[] // `git rev-parse HEAD` answers, in order; the last one repeats
   dirty?: number // files `git status --porcelain` lists
   summary?: string
   compactFails?: string[] // rejection reasons of the first compaction calls
@@ -47,6 +49,8 @@ function harness(on: any, opts: Opts = {}) {
     registered: [] as string[],
     answerAt: 0,
     wcAt: 0,
+    headAt: 0,
+    gitAsked: 0,
     failuresLeft: [...(opts.compactFails ?? [])],
     agents: [] as string[], // statuses of the session's subagents
     files: { ...(opts.files ?? {}) } as Record<string, string>,
@@ -89,6 +93,16 @@ function harness(on: any, opts: Opts = {}) {
   })
   on('process.run', ($: any, e: any) => {
     state.ran.push(e.argv)
+    if (e.argv[0] === 'git' && opts.noGit && e.argv.includes('rev-parse')) {
+      state.gitAsked += 1
+      return { value: { exitCode: 128, stdout: '', stderr: 'fatal: not a git repository' } }
+    }
+    if (e.argv[0] === 'git' && opts.heads && e.argv.includes('rev-parse')) {
+      if (e.argv.includes('--show-toplevel')) return { value: { exitCode: 0, stdout: '/work\n', stderr: '' } }
+      const sha = opts.heads[Math.min(state.headAt, opts.heads.length - 1)]
+      state.headAt += 1
+      return { value: { exitCode: 0, stdout: sha + '\n', stderr: '' } }
+    }
     if (e.argv[0] === 'git') {
       const n = opts.dirty ?? 0
       return { value: { exitCode: 0, stdout: Array.from({ length: n }, (_, i) => ` M file${i}.txt\n`).join(''), stderr: '' } }
@@ -1155,6 +1169,47 @@ test('handoff: a commit, an answered question and a rule in the prompt each get 
   await prompt($, 'Never touch lib/legacy from now on')
   await prompt($, 'fix the login bug')
   expect(s.contexts.filter((c: string) => c.includes('may state a lasting rule')).length).toBe(1)
+})
+
+test('handoff: the commit note needs a command that commits and a HEAD that moved', async ($, on) => {
+  harness(on, { files: FILES, mtimes: { '/work/STATUS.md': 1000 }, heads: ['aaa', 'aaa', 'bbb', 'bbb', 'bbb'] })
+  await start($)
+  await prompt($, 'fix the login bug') // the baseline is taken here: aaa
+  const note = 'A commit was made'
+  expect(said(await $.tool.call({ tool: 'Bash', command: 'echo "git commit -m x"' }), note)).toBe(false) // text only, no git call
+  expect(said(await $.tool.call({ tool: 'Bash', command: 'cd /tmp/t && git commit -m x' }), note)).toBe(false) // a temp repo: HEAD still aaa
+  expect(said(await $.tool.call({ tool: 'Bash', command: 'git commit -m "x"' }), note)).toBe(true) // HEAD is bbb now
+  expect(said(await $.tool.call({ tool: 'Bash', command: 'git commit --amend --no-edit' }), note)).toBe(false) // same sha
+})
+
+test('handoff: no git repo is remembered: git is not asked again, the commit note still comes by the command text', async ($, on) => {
+  const s = harness(on, { files: FILES, mtimes: { '/work/STATUS.md': 1000 }, noGit: true })
+  await start($)
+  for (let i = 0; i < 5; i++) await edit($, `/work/src/g${i}.js`)
+  await prompt($, 'fix the login bug')
+  expect(s.gitAsked).toBe(1)
+  expect(said(await $.tool.call({ tool: 'Bash', command: 'git commit -m "x"' }), 'A commit was made')).toBe(true)
+  expect(s.gitAsked).toBe(1)
+})
+
+test('handoff: a sha moved by someone else is taken quietly every 10th plain Bash call, so a failed commit stays silent', async ($, on) => {
+  const s = harness(on, { files: FILES, mtimes: { '/work/STATUS.md': 1000 }, heads: ['aaa', 'bbb'] })
+  await start($)
+  await prompt($, 'fix the login bug') // baseline aaa
+  for (let i = 0; i < 9; i++) await $.tool.call({ tool: 'Bash', command: 'ls' })
+  expect(s.headAt).toBe(1) // nine plain calls asked nothing
+  await $.tool.call({ tool: 'Bash', command: 'ls' }) // the tenth takes bbb
+  expect(s.headAt).toBe(2)
+  expect(said(await $.tool.call({ tool: 'Bash', command: 'git commit -m "x"' }), 'A commit was made')).toBe(false) // bbb again: failed commit
+})
+
+test('handoff: a subagent commit with no note still moves the baseline, so a failed main commit stays silent', async ($, on) => {
+  harness(on, { files: FILES, mtimes: { '/work/STATUS.md': 1000 }, heads: ['aaa', 'bbb'] })
+  await start($)
+  await prompt($, 'fix the login bug') // baseline aaa
+  const note = 'A commit was made'
+  expect(said(await $.tool.call({ tool: 'Bash', command: 'git commit -m "sub"', agentId: 'sub1' }), note)).toBe(false) // a subagent: no note, takes bbb
+  expect(said(await $.tool.call({ tool: 'Bash', command: 'git commit -m "x"' }), note)).toBe(false) // bbb again: failed commit
 })
 
 test('handoff: a nearly used limit gets a reminder once', async ($, on) => {

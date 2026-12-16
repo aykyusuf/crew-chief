@@ -1,8 +1,31 @@
 # Crew Chief
 
-**Difficulty-based subagent routing for Claude Code.** Crew Chief is a Claude Code plugin. You pick the main session's model and effort; Claude then decides, task by task, what to do itself and what to hand to a cheaper or stronger subagent at the right effort. It escalates when a tier gets stuck and follows your overrides. Around that core it adds guards (a read-only guard for reading agents and a command guard for dangerous commands), a token saver, a compact flow that loses nothing important, session handoff files, UI work with the design skills enforced, night mode, sourced research and security review.
+[Türkçe README](README.tr.md) · [Codex App](#codex-app) · [Claude Code](#claude-code)
 
-[Türkçe README](README.tr.md)
+Crew Chief helps you choose a model and reasoning effort for independent subtasks. This branch contains separate plugins for Codex and Claude Code.
+
+## Codex App
+
+The [Codex plugin](codex/) (v0.4.1) runs across projects in your local Codex profile. It shows subagent activity, reported token counts and remaining account limits. For the panel and hooks, install the plugin with the Codex CLI. You need Node.js 22 and a Codex version that supports plugin hooks.
+
+Run these commands from the repository root on the `main` branch.
+
+```sh
+codex plugin marketplace add "$PWD"
+codex plugin add crew-chief@crew-chief-codex
+```
+
+1. Restart Codex. In **Settings → Hooks**, review the seven Crew Chief hooks and approve those you trust. Updates may require another review.
+2. Send a normal message in a new local chat. Crew Chief asks Codex to open the panel once on the first message. If it opens inline, use the expand icon to request the wider view.
+3. Send `crew panel` to open or reopen it. The panel connects automatically when Codex supplies the chat ID. If it asks for a code, send `crew kod` and enter the code within five minutes.
+
+Each new chat starts in Quality mode. Send `crew saver`, `crew ultra` or `crew quality` to change only that chat. Themes and the **İlk mesajda paneli aç** (open on first message) switch apply across projects.
+
+Crew Chief stores local settings and activity counters in `~/.crew-chief-codex/`. The panel asks Codex for account limits. See the [Codex guide in Turkish](docs/codex.tr.md) for updates, data storage and removal. The rest of this README covers Claude Code.
+
+## Claude Code
+
+**Difficulty-based subagent routing for Claude Code.** Crew Chief is a Claude Code plugin. You pick the main session's model and effort; Claude then decides, task by task, what to do itself and what to hand to a cheaper or stronger subagent at the right effort. It escalates when a tier gets stuck and follows your overrides. Around that core it adds guards (a read-only guard for reading agents and a command guard for dangerous commands), a token saver, a compact flow that loses nothing important, session handoff files, UI work with the design skills enforced, night mode, sourced research and security review.
 
 ```
 you ──▶ main session (your model/effort) ──┬─ does interactive, coupled, quick work itself
@@ -72,6 +95,11 @@ Nothing to do: start a session, pick your model and effort as usual, and work. C
 | "give the tests to Haiku", "Sonnet at medium for this" | The subagent runs with exactly that model/effort |
 | `@agent-crew-chief:implementer-hard fix the race in sync.go` | That agent, guaranteed |
 
+**A plan or report that belongs in the repo** (for example `docs/PLAN-X.md`, when the task needs code and web reading):
+- Use a `deep-reader` (Sonnet medium) and have it write the full plan into the crew-chief reports folder.
+- The main session then copies it with one `cp <reports>/PLAN-X.md docs/PLAN-X.md`, without reading it.
+- No new tier and no wider write permission is needed: the agents' write limit to the reports folder is a deliberate trust boundary.
+
 ## Features
 
 Each row links to its guide page.
@@ -86,13 +114,14 @@ Each row links to its guide page.
 | Limit resets, audit, report | A toast when a limit resets and an offer to send "continue"; what in your context is oversized or stale; tokens and cost by model | `/crew-tidy`, `/crew-report` | [Limit resets and audit](docs/guide/limits-and-audit.md) |
 | Command guard | Stops or warns before dangerous commands and first contact with production hosts (a speed bump, not a security boundary) | `/crew-guard` | [Command guard](docs/guide/guard.md) |
 | Session handoff | Three small files (`STATUS.md`, `tasks.json`, `PROGRESS.md`) so a new session picks up where the last one stopped | `/crew-chief:crew-handoff` | [Session handoff](docs/guide/handoff.md) |
-| UI work | Interface work goes to `ui-implementer` with design skills, a UI profile, references, gates and a visual self-check; the default look is banned | | [UI work](docs/guide/ui.md) |
+| UI work | Interface work goes to `ui-implementer` with design skills, a UI profile, references, gates and a visual self-check; defaults to avoid | | [UI work](docs/guide/ui.md) |
+| Stack notes | Implementers, reviewers, planners and verifiers are told at start which stacks the project uses (files or, in an empty folder, the brief), and the installed skills for those stacks are named (the shipped notes are empty; your own notes still work) | | [Stack notes](docs/guide/stacks.md) |
 | Night mode | Claude keeps working until a deadline you set, within hard limits (no push, no deploy), and leaves a morning report | `/crew-chief:crew-night` | [Night mode](docs/guide/night.md) |
 | Research | Sourced claims with the access date and a verbatim quote, checked against the cited page | `/crew-chief:crew-research`, `/crew-chief:crew-lint` | [Research](docs/guide/research.md) |
 | Security review | Read-only `security-reviewer`, a risk map, a commit gate, and a verification gate before commits | `/crew-chief:security` | [Security review](docs/guide/security.md) |
 | Reports and skills | Long reports go to a file; agents load skills; a reminder and a one-time offer when a skill fits the work | | [Reports and skills](docs/guide/skills-and-reports.md) |
 | Panel row and status line | Each subagent's model, effort, tokens, time and progress below the prompt and in a status line | | [Panel row and status line](docs/guide/panel.md) |
-| crew-ui band and panes | A quiet band above the prompt, questions as buttons, agent panes and finish notices | `/crew-ui`, `/crew-agents`, `/crew-panel` | [crew-ui](docs/guide/crew-ui.md) |
+| crew-ui band and panes | A quiet band above the prompt, questions as buttons, agent panes and finish notices; an optional mascot, drawings included, on the Desktop and as pixel art in the terminal (off by default) | `/crew-ui`, `/crew-agents`, `/crew-panel` | [crew-ui](docs/guide/crew-ui.md) |
 | Performance mode | Stills the band's moving pictures and a theme's animation | `/crew-perf` | [Performance mode](docs/guide/performance.md) |
 | Advisor offer | A one-time offer to turn on the experimental `/advisor` | `/advisor` | [Advisor offer](docs/guide/advisor.md) |
 | Model switches | Asks first when changing the session's model would cost something real | | [Model switches](docs/guide/model-switches.md) |
@@ -102,7 +131,9 @@ Some behaviours are covered by unit tests only and have not been seen live; each
 
 ## Privacy
 
-Crew Chief collects and sends no data: its hooks run locally and print text or an exit code, and the mod has no network access. There is no telemetry. Two exceptions, both only when you use them: the bundled theSVG skill has the agent fetch icons from cdn.jsdelivr.net, and a research run (`/crew-chief:crew-research`, `/crew-chief:crew-lint`) fetches the pages the researchers cited to check each quote (`scripts/source-check.mjs`: read only, sends no project data, refuses private and loopback addresses, never prints page text). What is stored stays on your machine in `~/.claude/plugins/data/<plugin>/` (answers to offers, small markers, compaction summaries), which Claude Code deletes when you uninstall the plugin; progress files and long reports live in your temp directory. The plugin writes into your project only when you say yes, and outside its own store only `~/.claude/settings.json` (the panel row, once) and `~/.claude/crew-chief-guard.json` (the default guard config, once). Full list: [Privacy](docs/guide/privacy.md). Bug reports go to [GitHub issues](https://github.com/aykyusuf/crew-chief/issues).
+[Bridge](docs/bridge.md) discovers sessions with the same Git origin. After consent LAN advertises a card, branch and project digest. Optional private GitHub discovery may create an issue. Automatic mode encrypts messages. Readers of legacy GitHub or shared folder transports can read signed messages. Keys under `~/.crew-chief/` survive removal.
+
+There is no telemetry. The bundled theSVG skill also fetches icons from cdn.jsdelivr.net, and a research run (`/crew-chief:crew-research`, `/crew-chief:crew-lint`) fetches the pages the researchers cited to check each quote (`scripts/source-check.mjs`: read only, sends no project data, refuses private and loopback addresses, never prints page text). The following local records stay in `~/.claude/plugins/data/<plugin>/` (answers to offers, small markers, compaction summaries), which Claude Code deletes when you uninstall the plugin; progress files and long reports live in your temp directory. The plugin writes into your project only when you say yes, and outside its own store only `~/.claude/settings.json` (the panel row, once) and `~/.claude/crew-chief-guard.json` (the default guard config, once). Full list: [Privacy](docs/guide/privacy.md). Bug reports go to [GitHub issues](https://github.com/aykyusuf/crew-chief/issues).
 
 ## Develop
 

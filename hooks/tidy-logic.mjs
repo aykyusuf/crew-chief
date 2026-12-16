@@ -124,6 +124,115 @@ export function findTemporaryLines(text) {
   return proseLines(text).filter((l) => TEMPORARY.test(l))
 }
 
+// ---- STATUS.md pruning (/crew-tidy archive) -----------------------------------------------------
+
+export const STATUS_ARCHIVE_DAYS = 30
+const DAY_MS = 24 * 60 * 60 * 1000
+
+// Only these two sections ever lose lines. A heading is matched by its start (English or Turkish, the same words the
+// compaction check reads); a title that mentions constraints anywhere is never prunable, whatever else it says.
+const PRUNABLE = [
+  ['now', /^(now|[şs]u an|[şs]imdi)\b/i],
+  ['failed', /^(failed|ba[şs]ar[ıi]s[ıi]z)\b/i],
+]
+const NEVER = /constraint|k[ıi]s[ıi]t/i
+
+function validDay(y, m, d) {
+  const ms = Date.UTC(Number(y), Number(m) - 1, Number(d))
+  return Number.isFinite(ms) && new Date(ms).getUTCMonth() === Number(m) - 1 && new Date(ms).getUTCDate() === Number(d) ? ms : undefined
+}
+
+// The date of a STATUS.md line: a leading date (after an optional list marker or bold: `- 2026-11-21: ...`,
+// `- 2026-11-21 (evening): ...`) or an `(added 2026-11-21, ...)` note anywhere on the line. When both are there the
+// newer one counts. No date, or an impossible one: undefined (the line stays).
+export function statusLineDate(line) {
+  const found = []
+  const lead = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*|__)?(\d{4})-(\d{2})-(\d{2})(?![\d-])/.exec(String(line))
+  if (lead) found.push(validDay(lead[1], lead[2], lead[3]))
+  for (const m of String(line).matchAll(/\(added\s+(\d{4})-(\d{2})-(\d{2})(?![\d-])/gi)) found.push(validDay(m[1], m[2], m[3]))
+  const ok = found.filter((ms) => ms !== undefined)
+  return ok.length > 0 ? Math.max(...ok) : undefined
+}
+
+// Splits STATUS.md into what stays and what moves: entries of the Now and Failed attempts sections dated more than
+// `days` days before `nowMs`. An entry is a line that starts at the left margin plus the indented lines under it.
+// Every other section (Constraints, Decisions, Open questions, Next, anything unknown, the text above the first
+// heading) is copied unchanged, as are blank lines, undated entries and anything inside a code fence.
+// Returns { count, keep, archived: [{ heading, lines }], bySection: { now, failed } }.
+export function splitStatus(text, nowMs, days = STATUS_ARCHIVE_DAYS) {
+  const src = String(text)
+  const eol = src.includes('\r\n') ? '\r\n' : '\n'
+  const lines = src.split(/\r?\n/)
+  const cutoff = nowMs - days * DAY_MS
+  const keep = []
+  const archived = []
+  const bySection = { now: 0, failed: 0 }
+  let section // { kind, heading, moved: [] } while inside a prunable section
+  let entry // the lines of the entry being read, with whether it moves
+  let fenced = false
+  const flush = () => {
+    if (entry === undefined) return
+    if (entry.move) {
+      section.moved.push(...entry.lines)
+      bySection[section.kind] += 1
+    } else keep.push(...entry.lines)
+    entry = undefined
+  }
+  const close = () => {
+    flush()
+    if (section !== undefined && section.moved.length > 0) archived.push({ heading: section.heading, lines: section.moved })
+    section = undefined
+  }
+  for (const line of lines) {
+    if (!fenced) {
+      const heading = /^#{1,6}\s+(.*)$/.exec(line)
+      if (heading) {
+        close()
+        const title = heading[1].trim()
+        const hit = NEVER.test(title) ? undefined : PRUNABLE.find(([, re]) => re.test(title))
+        if (hit) section = { kind: hit[0], heading: title, moved: [] }
+        keep.push(line)
+        continue
+      }
+    }
+    const fence = /^\s*(```|~~~)/.test(line)
+    if (section === undefined) {
+      if (fence) fenced = !fenced
+      keep.push(line)
+      continue
+    }
+    if (fenced || fence) {
+      // A fenced block belongs to the entry above it (it moves or stays with it); a fence with no entry stays.
+      if (fence) fenced = !fenced
+      if (entry !== undefined) entry.lines.push(line)
+      else keep.push(line)
+      continue
+    }
+    if (line.trim() === '') {
+      flush()
+      keep.push(line)
+      continue
+    }
+    if (/^\s/.test(line) && entry !== undefined) {
+      entry.lines.push(line)
+      continue
+    }
+    flush()
+    const ms = statusLineDate(line)
+    entry = { lines: [line], move: ms !== undefined && ms < cutoff }
+  }
+  close()
+  return { count: bySection.now + bySection.failed, keep: keep.join(eol), archived, bySection }
+}
+
+// The block appended to STATUS-archive.md: a dated heading, then each section's moved lines under its own title.
+export function statusArchiveBlock(archived, nowMs, source = 'STATUS.md', days = STATUS_ARCHIVE_DAYS) {
+  const day = new Date(nowMs).toISOString().slice(0, 10)
+  const out = [`## ${day}: moved from ${source} (older than ${days} days)`, '']
+  for (const part of archived) out.push(`### ${part.heading}`, ...part.lines, '')
+  return out.join('\n')
+}
+
 // `@path/to/file` imports: the imported content is loaded at session start as well.
 export function countImports(text) {
   let n = 0

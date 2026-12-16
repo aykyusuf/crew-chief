@@ -11,14 +11,17 @@
 #     (a keyword ending in * matches as a word prefix, so arayüz* also matches arayüzü); the first
 #     installed skill from its "prefer" list is hinted
 #   - at most two hints per prompt, and each category once per session (marker in ${CLAUDE_PLUGIN_DATA})
-#   - a category with an "offer" (a plugin skill that is always there, e.g. crew-chief:crew-brief) skips the
-#     installed check and gives a closing-line offer instead of a load-this-skill hint; it is made once per
-#     PROJECT (line in ${CLAUDE_PLUGIN_DATA}/skill-offers.tsv: project root, category id, time) and not at
-#     all when the project already has BRIEF.md or docs/briefs/
+#   - the brief offer (catalog category "kickoff", offer crew-chief:crew-brief) has no keywords: on the first 3
+#     prompts of a session a short note asks Claude to judge itself whether the request starts a new project or a
+#     large feature and, if so, to ask with AskUserQuestion before starting. No note in the home directory, without
+#     a data folder, while this session's night runs, or once the offer was shown in this session
+#     (offers/<session8>/brief.seen, written by offer-seen.sh). With BRIEF.md or docs/briefs/ the note offers a
+#     feature brief only. A user catalog entry {"id": "kickoff", "disabled": true} turns it off.
 #   - a prompt that names a UI file (index.html, *.tsx, *.vue, *.css, ...; scripts/ui-lib.sh ui_names_file) counts as ui-build
 #   - a category with "uiPolicy": true (ui-build, ui-redesign) gives the UI rules of data/ui-policy.json (route to
 #     crew-chief:ui-implementer, profile, reference step, brief contents) instead of the one-line skill hint
-#   - nothing for slash commands, an empty prompt, or when no preferred skill is installed
+#   - nothing for slash commands, an empty prompt, turns the harness makes itself ([SYSTEM NOTIFICATION..., <task-notification>,
+#     <system-reminder>), or when no preferred skill is installed
 #   - your own categories go in ~/.claude/crew-chief-skills.json ({"categories": [...]}, same shape as
 #     the catalog; the same id replaces the shipped one, "disabled": true removes it)
 #   - CREW_CHIEF_SKILL_HINTS=off turns it off
@@ -36,6 +39,13 @@ catalog="$root/data/skill-catalog.json"
 
 prompt=$(printf '%s' "$input" | jq -r '.prompt // empty' 2>/dev/null)
 case "$prompt" in ''|/*) exit 0 ;; esac
+# Turns the harness makes itself (background task notices, system notifications) are not the user's prompts: no hint,
+# no brief note, and no once-per-session record or counter for them.
+case "$(printf '%s' "$prompt" | sed -e '1,/[^[:space:]]/{/^[[:space:]]*$/d;}' -e '1s/^[[:space:]]*//')" in
+  '[SYSTEM NOTIFICATION'*|'<task-notification'*|'<system-reminder'*|'<cross-session-message'*|'[Cross-session'*) exit 0 ;;
+esac
+# A message from another session (its text quotes that session's work, not this user's request) is not a prompt either.
+case "$prompt" in *'<task-notification>'*|*'<cross-session-message'*) exit 0 ;; esac
 session=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)
 cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
 [ -n "$cwd" ] || cwd=$(pwd)
@@ -59,59 +69,70 @@ if [ -n "$session" ] && [ -n "${CLAUDE_PLUGIN_DATA:-}" ]; then
   fi
 fi
 
-# Offer categories that may still be made for this project (no brief yet, not offered before).
+# The brief offer note (see the header). The model judges the request; there is no keyword list.
 proj=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || proj="$cwd"
-offers_ok='[]'
-if [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && [ "$proj" != "${HOME:-/nonexistent}" ] && [ ! -e "$proj/BRIEF.md" ] && [ ! -d "$proj/docs/briefs" ]; then
-  offers_ok=$(printf '%s' "$cats" | jq -r '.[] | select(.offer != null) | .id' 2>/dev/null | while IFS= read -r oid; do
-    [ -n "$oid" ] || continue
-    if [ -f "$CLAUDE_PLUGIN_DATA/skill-offers.tsv" ] && r="$proj" c="$oid" awk -F '\t' '$1 == ENVIRON["r"] && $2 == ENVIRON["c"] { f = 1 } END { exit !f }' "$CLAUDE_PLUGIN_DATA/skill-offers.tsv" 2>/dev/null; then continue; fi
-    printf '%s\n' "$oid"
-  done | jq -R -s -c 'split("\n") | map(select(. != ""))' 2>/dev/null)
-  [ -n "$offers_ok" ] || offers_ok='[]'
+briefnote=""
+if [ -n "$session" ] && [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && [ "$proj" != "${HOME:-/nonexistent}" ] \
+   && [ "$(printf '%s' "$cats" | jq -r 'unique_by(.id) | any(.[]; .id == "kickoff" and .offer != null and ((.disabled // false) | not))' 2>/dev/null)" = "true" ]; then
+  odir="$CLAUDE_PLUGIN_DATA/offers/$(printf '%s' "$session" | cut -c1-8)"
+  mkdir -p "$odir" 2>/dev/null
+  n=$(cat "$odir/prompts" 2>/dev/null)
+  case "$n" in ''|*[!0-9]*) n=0 ;; esac
+  n=$((n + 1))
+  printf '%s\n' "$n" > "$odir/prompts" 2>/dev/null
+  touch "$odir" 2>/dev/null  # the 14-day prune below goes by the folder's mtime: keep an active session's folder
+  night=""
+  if [ -f "$CLAUDE_PLUGIN_DATA/night/$session" ]; then
+    nd=$(head -n 1 "$CLAUDE_PLUGIN_DATA/night/$session" 2>/dev/null)
+    case "$(jq -r '.status // empty' "$nd/state.json" 2>/dev/null)" in opening|armed|wrapup) night=1 ;; esac
+  fi
+  if [ "$n" -le 3 ] && [ -z "$night" ] && [ ! -e "$odir/brief.seen" ]; then
+    what="whether this request starts a NEW project or a LARGE new feature (new screens or modules, several files, a new capability)"
+    if [ -e "$proj/BRIEF.md" ] || [ -n "$(ls -A "$proj/docs/briefs" 2>/dev/null)" ]; then
+      what="whether this request is clearly a LARGE new feature (new screens or modules, several files, a new capability); this project already has a brief, so offer only a feature brief (docs/briefs/<slug>.md)"
+    fi
+    briefnote="<crew-chief-brief-offer>
+Judge yourself, in any language, $what. If it is, BEFORE starting ask with AskUserQuestion whether to write a brief first with the crew-chief:crew-brief skill (name crew-brief in the question): two options, yes (brief first) and no (start now), each with a one-sentence consequence; if you ask an AskUserQuestion anyway, add it there as one more question. Run the skill only on yes. For a small change, a fix, an edit or a question, say nothing about it. Do NOT ask, just do the work, when the request describes a long autonomous or unattended job (overnight, all night, until done, in the background, a loop, every N minutes, a schedule, \"I am leaving\", \"I am going to sleep\") or the run is non-interactive.
+</crew-chief-brief-offer>"
+    # Safety net when the dialog is not seen by the PostToolUse hook: an answer that names crew-brief also counts.
+    printf '%s\n\n' 'crew-brief' > "$odir/pending-brief" 2>/dev/null
+  fi
+fi
+# Offer folders of sessions idle for 14 days go, also when the kickoff offer is off (other hooks write there too).
+if [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && [ -d "$CLAUDE_PLUGIN_DATA/offers" ]; then
+  find "$CLAUDE_PLUGIN_DATA/offers" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null
 fi
 
 installed=$(installed_skills "$cwd" | sort -u | jq -R -s -c 'split("\n") | map(select(. != ""))' 2>/dev/null)
-[ -n "$installed" ] || exit 0
+[ -n "$installed" ] || installed='[]'
 
 # A prompt that names a UI file (index.html, App.tsx, ...) counts as UI work too (ui-build), even with no UI word in it.
 . "$here/ui-lib.sh"
 fileui=false
 ui_names_file "$prompt" && fileui=true
 
-out=$(printf '%s' "$prompt" | jq -R -s -c --argjson fileui "$fileui" --argjson cats "$cats" --argjson have "$installed" --argjson done "$done_ids" --argjson offers "$offers_ok" '
-  def esc: gsub("(?<c>[.*+?^$(){}|\\[\\]\\\\])"; "\\" + .c);
-  def lower: gsub("Ç"; "ç") | gsub("Ğ"; "ğ") | gsub("İ"; "i") | gsub("Ö"; "ö") | gsub("Ş"; "ş") | gsub("Ü"; "ü") | ascii_downcase;
-  def hit($p): any(.keywords[]?; . as $k | ($k | lower) as $w
-    | select(($w | rtrimstr("*")) != "")
-    | ($p | test("(?<![[:alnum:]])" + ($w | rtrimstr("*") | esc) + (if ($w | endswith("*")) then "" else "(?![[:alnum:]])" end))));
+out=$(printf '%s' "$prompt" | jq -R -s -c --argjson fileui "$fileui" --argjson cats "$cats" --argjson have "$installed" --argjson done "$done_ids" "$_UI_KW_DEFS"'
   (lower) as $p
   | [ $cats | unique_by(.id)[]
       | select((.disabled // false) | not)
+      | select(.offer == null)
       | select(.id as $i | ($done | index($i)) | not)
-      | select(.offer == null or (.id as $i | $offers | index($i)))
       | select(hit($p) or ($fileui and .id == "ui-build"))
       | . as $c
-      | (if $c.offer != null then $c.offer.skill elif $c.uiPolicy == true then "crew-chief:frontend-design" else ([ $c.prefer[]? | select(. as $s | $have | index($s)) ] | first) end) as $skill
+      | (if $c.uiPolicy == true then "crew-chief:frontend-design" else ([ $c.prefer[]? | select(. as $s | $have | index($s)) ] | first) end) as $skill
       | select($skill != null)
-      | {id: $c.id, label: ($c.label // $c.id), skill: $skill, offer: ($c.offer != null), ui: ($c.uiPolicy == true)} ][0:2]
+      | {id: $c.id, label: ($c.label // $c.id), skill: $skill, ui: ($c.uiPolicy == true)} ]
+  # The UI categories (one UI text) do not count toward the two skill hints, so the UI rules always survive.
+  | [.[] | select(.ui)] + ([.[] | select(.ui | not)][0:2])
   | if length == 0 then empty else . end' 2>/dev/null)
-[ -n "$out" ] || exit 0
+[ -n "$out" ] || out='[]'
 
-if [ -n "$marker" ]; then
+if [ -n "$marker" ] && [ "$out" != '[]' ]; then
   mkdir -p "${marker%/*}" 2>/dev/null
   printf '%s' "$out" | jq -r '.[].id' >> "$marker" 2>/dev/null
   find "${marker%/*}" -type f -mtime +14 -delete 2>/dev/null
 fi
-
-# Remember the offers per project, so they are not made again in another session.
-if [ -n "${CLAUDE_PLUGIN_DATA:-}" ]; then
-  printf '%s' "$out" | jq -r '.[] | select(.offer) | .id' 2>/dev/null | while IFS= read -r oid; do
-    [ -n "$oid" ] || continue
-    mkdir -p "$CLAUDE_PLUGIN_DATA" 2>/dev/null
-    printf '%s\t%s\t%s\n' "$proj" "$oid" "$(date +%s 2>/dev/null)" >> "$CLAUDE_PLUGIN_DATA/skill-offers.tsv" 2>/dev/null
-  done
-fi
+[ "$out" != '[]' ] || [ -n "$briefnote" ] || exit 0
 
 # A UI category (uiPolicy) gets the UI rules from data/ui-policy.json instead of the one-line skill hint;
 # when the policy cannot be read it falls back to that line.
@@ -121,15 +142,16 @@ if printf '%s' "$out" | jq -e 'any(.[]; .ui)' >/dev/null 2>&1; then
   [ -n "$pol" ] && uitext=$(ui_main_text "$cwd" "$pol")
 fi
 
-printf '%s' "$out" | jq -c --arg uitext "$uitext" '
+# The brief note goes after the skill hint and the UI rules (the UI rules' first line must stay first).
+printf '%s' "$out" | jq -c --arg uitext "$uitext" --arg brief "$briefnote" '
   def isui: .ui and $uitext != "";
-  def line: if .offer
-    then "This starts " + .label + ". Do the work asked first. At the very end of your final answer add exactly ONE short line, in the user\u0027s language, saying /" + .skill + " can write a manager brief first (goal, success criteria, what agents may decide alone). Do not ask about it before starting, do not use a dialog, and do not run the skill unless the user says yes. Skip the line for a small change or an unattended job."
-    else "This looks like " + .label + " work: load the " + .skill + " skill (Skill tool) before you start, unless it clearly does not apply." end;
+  def line: "This looks like " + .label + " work: load the " + .skill + " skill (Skill tool) before you start, unless it clearly does not apply.";
   ([ .[] | select(isui | not) | line ] + (if any(.[]; isui) then [$uitext] else [] end)) as $lines
   | {hookSpecificOutput: {hookEventName: "UserPromptSubmit",
-    additionalContext: ("<crew-chief-skill-hint>\n"
-      + ($lines | join("\n"))
-      + (if any(.[]; (.offer | not) and (isui | not)) then "\nWhen you hand part of it to a subagent, name the skill in the brief." else "" end)
-      + "\n</crew-chief-skill-hint>")}}' 2>/dev/null
+    additionalContext: ([
+      (if length > 0 then "<crew-chief-skill-hint>\n"
+        + ($lines | join("\n"))
+        + (if any(.[]; isui | not) then "\nWhen you hand part of it to a subagent, name the skill in the brief." else "" end)
+        + "\n</crew-chief-skill-hint>" else empty end),
+      (if $brief != "" then $brief else empty end)] | join("\n"))}}' 2>/dev/null
 exit 0

@@ -2,10 +2,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ART_KINDS,
+  ART_STYLES,
   BAR_WIDTH,
   agentArt,
   agentBar,
   agentFace,
+  CARD_LOOK,
+  cardTint,
   artEscape,
   artKind,
   artPrefix,
@@ -96,16 +99,16 @@ test('colours, kinds, tokens, escaping and prefixes', () => {
   assert.equal(artTokens(12_000), '12.0k')
   assert.equal(artTokens(950), '950')
   assert.equal(artEscape('<a&"\'>'), '&lt;a&amp;&quot;&#39;&gt;')
-  assert.notEqual(artPrefix('a1capsule'), artPrefix('a2capsule'))
+  assert.notEqual(artPrefix('a1cat'), artPrefix('a2cat'))
   assert.match(artPrefix('x'), /^c[0-9a-z]+$/)
 })
 
-test('16 kinds x 4 models x 5 efforts x 2 styles: valid, safe, small', () => {
+test('16 kinds x 4 models x 5 efforts: valid, safe, small', () => {
   let max = 0
   for (const name of ART_KINDS) {
     for (const model of MODELS) {
       for (const effort of EFFORTS) {
-        for (const style of ['capsule', 'cat']) {
+        for (const style of ['cat']) {
           for (const pct of [62, undefined]) {
             const art = agentArt({ id: name + model, name: 'crew-chief:' + name, model, effort, tokens: 41_234, elapsedMs: 130_000, pct, step: 'reading the auth module' }, { style, now: NOW })
             checkSafe(art.source)
@@ -145,7 +148,7 @@ test('progress: fresh ends in a dot, stale is faded and marked old, none is a do
 })
 
 test('unknown type, model and effort draw without trouble', () => {
-  for (const style of ['capsule', 'cat']) {
+  for (const style of ['cat', undefined]) {
     const art = agentArt({ name: 'Explore', model: 'gpt-x', effort: undefined }, { style, now: NOW })
     checkSafe(art.source)
     assert.match(art.source, /#9aa3b5/)
@@ -228,7 +231,7 @@ test('the bar with no estimate: a dotted line in the model colour, no dot, no pe
 
 test('the face in performance mode: fully still, no keyframes, no animation style, no clock', () => {
   for (const name of [...ART_KINDS, 'Explore']) {
-    for (const style of ['capsule', 'cat']) {
+    for (const style of ['cat']) {
       for (const id of ['a1', 'a2', 'a3']) {
         const f = agentFace({ id, name: 'crew-chief:' + name, model: 'claude-sonnet-5-5', effort: 'medium' }, { style, perf: true })
         checkSafe(f.source)
@@ -253,13 +256,13 @@ test('the face by default moves fully: its tool and body motions, a phase from t
   const tools = { scanner: 'spin', 'deep-reader': 'read', implementer: 'ham', 'implementer-hard': 'rev', reviewer: 'lens', planner: 'pen', mechanic: 'wr', 'ui-tester': 'cur', 'security-reviewer': 'code', 'ui-designer': 'dab', 'ui-implementer': 'brush', 'ui-scout': 'scan', critic: 'score', researcher: 'mag', verifier: 'ck1', 'ui-smoke': 'beam' }
   const face = (id, name, style) => agentFace({ id, name: 'crew-chief:' + name, model: 'claude-sonnet-5-5', effort: 'medium' }, { style }).source
   for (const [name, motion] of Object.entries(tools)) {
-    for (const style of ['capsule', 'cat']) {
+    for (const style of ['cat']) {
       const src = face('a1', name, style)
       checkSafe(src)
       const frames = names(src)
       assert.ok(frames.includes(motion), `${name} ${style}: the ${motion} motion in ${frames}`)
       assert.ok(frames.includes('bl'), 'and the blink')
-      assert.ok(frames.includes(style === 'cat' ? 'tail' : 'bob'), 'and the body')
+      assert.ok(frames.includes('tail'), 'and the body')
       assert.match(src, /prefers-reduced-motion:reduce/)
       assert.equal(face('a1', name, style), src, 'the same agent draws the same face')
       assert.notEqual(face('a2', name, style), src, 'another agent moves in a phase of its own')
@@ -272,4 +275,150 @@ test('the face by default moves fully: its tool and body motions, a phase from t
   // The perf face holds no motion at all.
   const still = agentFace({ id: 'a1', name: 'crew-chief:implementer', model: 'claude-sonnet-5-5', effort: 'medium' }, { perf: true }).source
   assert.doesNotMatch(still, /@keyframes|animation/)
+})
+
+// The card's tint by picture style: cat cool, text (or anything else, the old capsule too) the neutral card. A faint
+// colour over the theme's background: the card's ink and mute keep their contrast on a dark and a light theme.
+test('cardTint: cat cool, others neutral (no warm capsule tint); text contrast kept on dark and light themes', () => {
+  assert.deepEqual(cardTint('text'), { bg: CARD_LOOK.bg, border: CARD_LOOK.border })
+  assert.deepEqual(cardTint(undefined), { bg: CARD_LOOK.bg, border: CARD_LOOK.border })
+  assert.deepEqual(cardTint('capsule'), { bg: CARD_LOOK.bg, border: CARD_LOOK.border })
+  const rgba = (c) => {
+    const m = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(c.replace(/\s/g, ''))
+    return m ? { r: +m[1], g: +m[2], b: +m[3], a: +m[4] } : undefined
+  }
+  const hex = (c) => ({ r: parseInt(c.slice(1, 3), 16), g: parseInt(c.slice(3, 5), 16), b: parseInt(c.slice(5, 7), 16) })
+  const over = (top, base) => ({ r: top.r * top.a + base.r * (1 - top.a), g: top.g * top.a + base.g * (1 - top.a), b: top.b * top.a + base.b * (1 - top.a) })
+  const lum = ({ r, g, b }) => {
+    const ch = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+  }
+  const contrast = (x, y) => {
+    const [hi, lo] = [lum(x), lum(y)].sort((p, q) => q - p)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+  const cool = rgba(cardTint('cat').bg)
+  assert.ok(cool.b > cool.r, 'cat is cool')
+  assert.ok(rgba(cardTint('cat').border).b > rgba(cardTint('cat').border).r)
+  const neutral = rgba(CARD_LOOK.bg)
+  for (const base of [{ r: 30, g: 30, b: 32 }, { r: 255, g: 255, b: 255 }]) {
+    for (const ink of [CARD_LOOK.ink, CARD_LOOK.mute]) {
+      const before = contrast(hex(ink), over(neutral, base))
+      for (const tint of [cool]) {
+        const after = contrast(hex(ink), over(tint, base))
+        assert.ok(Math.abs(after - before) / before < 0.05, `contrast ${before.toFixed(2)} -> ${after.toFixed(2)}`)
+      }
+    }
+  }
+})
+
+// The capsule pictures are gone (2026-12-01): whatever style is asked for, the face and the card draw the cat.
+test('only the cat is drawn: a capsule style (or none) draws the same cat face', () => {
+  const a = { id: 'a1', name: 'crew-chief:scanner', model: 'claude-haiku-5-5', effort: 'low' }
+  const cat = agentFace(a, { style: 'cat' }).source
+  assert.equal(agentFace(a, { style: 'capsule' }).source, cat)
+  assert.equal(agentFace(a, {}).source, cat)
+  assert.doesNotMatch(cat, /#ffcf3d/) // the capsule's yellow
+  assert.match(cat, /#f8f2e7/) // the cat's fur
+  assert.doesNotMatch(agentArt(a, { style: 'capsule', now: NOW }).source, /#ffcf3d/)
+  assert.deepEqual(ART_STYLES, ['cat', 'text'])
+})
+
+test('agentFace takes a size (the compact card 24 px) and agentBar a width; both default to today', () => {
+  const a = { id: 'a1', name: 'crew-chief:scanner', model: 'claude-haiku-5-5', effort: 'low' }
+  const big = agentFace(a, { style: 'cat' })
+  const small = agentFace(a, { style: 'cat', size: 24 })
+  assert.deepEqual([big.width, small.width, small.height], [40, 24, 22])
+  assert.ok(small.source.includes('width="24"'))
+  assert.equal(agentFace(a, { style: 'cat', size: 24 }).source, small.source) // the same markup every drawing
+  assert.equal(agentBar(a).width, BAR_WIDTH)
+  assert.equal(agentBar(a, 48).width, 48)
+  assert.ok(agentBar(a, 48).source.includes('viewBox="0 0 48 '))
+})
+
+// ---- the limit windows as small pictures (line.limits) ----
+import { LIMIT_HEX, LIMIT_SIZE_PX, LIMIT_STYLE, LIMIT_STYLES, LIMIT_TRACK, limitColor, limitDraw, limitLevel, limitNumber, limitTitle, ringArc } from '../hooks/panel-art-logic.mjs'
+
+test('ringArc: the arc is the share of the circumference, 0 without a reading', () => {
+  const r = ringArc(0, 20)
+  assert.deepEqual([r.stroke, r.r, r.arc], [2.5, 8.75, 0])
+  assert.equal(r.c, Math.round(2 * Math.PI * 8.75 * 100) / 100)
+  assert.ok(Math.abs(ringArc(1, 20).arc - r.c / 100) < 0.01)
+  assert.ok(Math.abs(ringArc(50, 20).arc - r.c / 2) < 0.01)
+  assert.equal(ringArc(100, 20).arc, r.c)
+  assert.equal(ringArc(140, 20).arc, r.c) // clamped
+  assert.equal(ringArc(undefined, 20).arc, 0)
+  assert.deepEqual([ringArc(0, 16).stroke, ringArc(0, 24).stroke], [2, 3]) // 2 to 3 px strokes
+})
+
+test('limitLevel and limitColor: green, amber from warn, red from crit (50 and 80 by default, both settable); fixed is one colour', () => {
+  assert.deepEqual([0, 49, 50, 79, 80, 100].map((p) => limitLevel(p)), ['ok', 'ok', 'warn', 'warn', 'crit', 'crit'])
+  assert.deepEqual([29, 30, 70].map((p) => limitLevel(p, 30, 70)), ['ok', 'warn', 'crit'])
+  assert.equal(limitLevel(undefined), 'dim')
+  assert.deepEqual([10, 60, 90].map((p) => limitColor(p, 'threshold')), [LIMIT_HEX.ok, LIMIT_HEX.warn, LIMIT_HEX.crit])
+  assert.equal(limitColor(90, 'fixed', '#5fffff'), '#5fffff')
+  assert.equal(limitColor(undefined, 'threshold'), undefined)
+})
+
+test('limitTitle and limitNumber: the tooltip text, used or left, and the dim dash without a reading', () => {
+  const w = { label: '5h', percent: 34, reset: '~2h41m' }
+  assert.equal(limitTitle(w, '5h'), '5h: 34% used · resets in 2h 41m')
+  assert.equal(limitTitle({ ...w, label: '7d', reset: '~3d16h' }, '7d', undefined, 'left'), '7d: 66% left · resets in 3d 16h')
+  assert.equal(limitTitle({ label: '5h', percent: 4, reset: '' }, '5h'), '5h: 4% used')
+  assert.equal(limitTitle(undefined, '7d'), '7d: starts when a message is sent')
+  assert.equal(limitTitle(undefined, '7d', { none: 'bir mesaj gönderilince başlar' }), '7d: bir mesaj gönderilince başlar')
+  assert.deepEqual([limitNumber(w, true, false), limitNumber(w, true, true), limitNumber(w, false, true), limitNumber(w, false, false), limitNumber(undefined, true, false), limitNumber(w, true, false, 'left')], ['34%', '34% 2h 41m', '2h 41m', '', '–', '66%'])
+})
+
+test('limitDraw: every style draws one Svg with its <title> first, a fixed width whatever the number, an empty track without data', () => {
+  assert.deepEqual([...LIMIT_STYLES], ['text', 'ring', 'ring-text', 'bar', 'pillbar', 'blocks', 'battery', 'dots', 'pace', 'gauge', 'hairlines', 'number'])
+  assert.equal(limitDraw('text', { percent: 3 }), undefined)
+  for (const style of LIMIT_STYLES.slice(1)) {
+    assert.ok(LIMIT_STYLE[style], style)
+    const w = (p) => ({ label: '5h', percent: p, reset: '~2h41m', elapsed: 0.5 })
+    const arg = (x) => (style === 'hairlines' ? [['5h', x], ['7d', undefined]] : x)
+    for (const size of Object.keys(LIMIT_SIZE_PX)) {
+      const d = limitDraw(style, arg(w(34)), { size, label: '5h' })
+      assert.match(d.svg.source, new RegExp(`^<svg xmlns="http://www.w3.org/2000/svg" width="${d.svg.width}" height="${LIMIT_SIZE_PX[size]}" viewBox="0 0 ${d.svg.width} ${LIMIT_SIZE_PX[size]}"><title>5h: 34% used · resets in 2h 41m`), `${style} ${size}`)
+      assert.equal(d.svg.height, LIMIT_SIZE_PX[size])
+      // The width is the picture and the text it holds now (no worst case reserved), at least minCells.
+      const wide = limitDraw(style, arg(w(100)), { size, reset: 'on' })
+      const narrow = limitDraw(style, arg(w(1)), { size, reset: 'on' })
+      assert.equal(wide.cells - narrow.cells, style === 'ring' ? 0 : 2, `${style} ${size}`)
+      assert.equal(limitDraw(style, arg(w(1)), { size, reset: 'on', minCells: wide.cells }).cells, wide.cells)
+    }
+    // No reading: the track alone, no level colour, and the dash beside it (where a number goes).
+    const none = limitDraw(style, arg(undefined), { label: '7d' })
+    for (const hex of Object.values(LIMIT_HEX)) assert.ok(!none.svg.source.includes(hex), `${style} no data`)
+    assert.ok(none.svg.source.includes(LIMIT_TRACK) || (style === 'battery' && /rgba\(127,127,127,0\.8\)/.test(none.svg.source)), style) // the battery: its grey outline
+    assert.equal(none.level, 'dim')
+    if (style !== 'ring') assert.match(none.num, /^–/)
+  }
+  // ring: no text; ring-text and number always the percent; the rest as line.limits.numbers says.
+  const w = { label: '5h', percent: 34, reset: '~2h41m', elapsed: 0.5 }
+  assert.deepEqual(['ring', 'ring-text', 'number', 'bar'].map((s) => limitDraw(s, w, { numbers: 'off' }).num), ['', '34%', '34%', ''])
+  assert.equal(limitDraw('ring', w, { reset: 'on' }).num, '')
+  assert.equal(limitDraw('bar', w, { reset: 'on' }).num, '34% 2h 41m')
+  // The ring starts at 12 o'clock and carries its arc as a dash; a full one is closed with a flat end.
+  const ring = limitDraw('ring', w, { size: 'medium' }).svg.source
+  assert.match(ring, /stroke-dasharray="(\d+(\.\d+)?) (\d+(\.\d+)?)"[^>]*stroke-linecap="round" transform="rotate\(-90 10 10\)"/)
+  assert.ok(ring.includes(`stroke-dasharray="${ringArc(34, 20).arc} ${ringArc(34, 20).c}"`))
+  assert.match(limitDraw('ring', { ...w, percent: 100 }).svg.source, /stroke-dasharray="[\d.]+ 0" stroke-linecap="butt"/)
+  assert.match(limitDraw('ring', w, { cap: 'flat' }).svg.source, /stroke-linecap="butt"/)
+  // The pace mark: only with pace on (and always in the pace style), only with the window's elapsed share.
+  assert.doesNotMatch(limitDraw('ring', w).svg.source, /<line /)
+  assert.match(limitDraw('ring', w, { pace: 'on' }).svg.source, /<line /)
+  assert.match(limitDraw('pace', w).svg.source, /<line /)
+  assert.doesNotMatch(limitDraw('pace', { ...w, elapsed: undefined }).svg.source, /<line /)
+  // left: the bar shows the share left, the colour still the level of the share used.
+  const left = limitDraw('bar', { ...w, percent: 90 }, { mode: 'left', size: 'medium', cap: 'flat' })
+  assert.match(left.svg.source, new RegExp(`width="4.8" height="6" rx="0.5" fill="${LIMIT_HEX.crit}"`))
+  // A round end keeps at least its own width, so a small share still reads as a dot.
+  assert.match(limitDraw('bar', { ...w, percent: 90 }, { mode: 'left' }).svg.source, /width="6" height="6" rx="3" fill="#f87171"/)
+  assert.equal(left.num, '10%')
+  // The tooltip text is escaped.
+  assert.match(limitDraw('ring', w, { label: '<5h>' }).svg.source, /<title>&lt;5h&gt;: 34%/)
+  // Blocks and dots light at least one for a reading above 0.
+  assert.equal((limitDraw('blocks', { ...w, percent: 1 }).svg.source.match(new RegExp(LIMIT_HEX.ok, 'g')) ?? []).length, 1)
+  assert.equal((limitDraw('dots', { ...w, percent: 41 }).svg.source.match(new RegExp(LIMIT_HEX.ok, 'g')) ?? []).length, 3)
 })

@@ -1,0 +1,7 @@
+# Görev X1: Fotoğraftan üç boyutlu figür araştırması
+
+Önce docs/arastirma-ornek/arastirma/W8.md dosyasını oku. Çıktı dosyan docs/arastirma-ornek/arastirma/X1.md.
+
+Tek fotoğraftan küçük bir kolye ucunun kabartmasını hesaplama yöntemlerini araştır. Simetri varsayımı (ön yüz = arka yüz), kontur çıkarma, iç çizgilerle bölme ve gölgelendirmeden şekil çıkarma yaklaşımlarını karşılaştır. İçi boş ve üst üste binen parçalarda hangi yöntemler başarısız olur?
+
+Yayınlanmış makaleleri, açık kaynak kod örneklerini ve performans ölçümlerini incele. Her bulgu için birincil kaynak ve URL ver. Yalnızca araştırma raporunu yaz ve kısa bir özet döndür.

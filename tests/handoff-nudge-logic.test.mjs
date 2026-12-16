@@ -114,6 +114,34 @@ test('rules, commits and limits are recognised in English and Turkish', () => {
   assert.equal(isCommit('git -c user.name=x commit --amend'), true)
   assert.equal(isCommit('git commit --dry-run'), false)
   assert.equal(isCommit('git log'), false)
+  assert.equal(isCommit('echo "git commit -m x"'), false)
+  assert.equal(isCommit('cd /tmp/t && git commit -m x'), true)
+  assert.equal(isCommit('rtk git commit -m x'), true)
+  for (const c of [
+    'if true; then git commit -m x; fi',
+    'if false; then :; else git commit -m x; fi',
+    'for i in 1; do git commit -m x; done',
+    'timeout 30 git commit -m x',
+    'env GIT_EDITOR=true git commit',
+    'command git commit -m x',
+    'sudo git commit -m x',
+    'sudo -u bob nice -n 5 git commit -m x',
+    '! git commit -m x',
+    '{ git commit -m x; }',
+    'bash -c "git commit -m x"',
+    "sh -c 'cd a && git commit -m x'",
+    'git -c user.name="A B" commit -m x',
+    "git -c user.name='A B' -C repo commit",
+  ]) assert.equal(isCommit(c), true, c)
+  for (const c of [
+    'echo "git commit"',
+    "printf 'git commit -m x'",
+    'grep "git commit" notes.txt',
+    'echo then git commit',
+    'command -v git',
+    'timeout 30 git log',
+    'bash -c "git status"',
+  ]) assert.equal(isCommit(c), false, c)
   assert.equal(limitNear([{ kind: 'five_hour', percentUsed: 91 }]), true)
   assert.equal(limitNear([{ kind: 'five_hour', percentUsed: 80 }, { kind: 'seven_day', percentUsed: 94 }]), false)
   assert.equal(limitNear(undefined), false)

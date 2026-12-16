@@ -13,6 +13,7 @@
 // CREW_CHIEF_ROW_MOD=auto (default) draws it when a surface is not the terminal, or when the terminal's
 // panel row cannot draw (Windows, or no jq: `jq --version` is run once a session to find out);
 // `on` always (with a surface), `off` never. Any failure leaves the line alone and the turn untouched.
+import { nowMs } from './config.mjs'
 import { resolveLang } from './lang.mjs'
 import { t } from './saver-i18n.mjs'
 import { uiCovers, uiTouch } from './crew-ui.mjs'
@@ -88,7 +89,7 @@ async function rowJqHint($) {
 async function rowCheckWanted($, force) {
   let now
   try {
-    now = await $.clock.now()
+    now = await nowMs($)
   } catch (err) {
     return false
   }
@@ -202,7 +203,7 @@ export async function rowBandRows($) {
     list = []
   }
   const rows = []
-  const now = await $.clock.now()
+  const now = await nowMs($)
   let lang // read once, only when an agent waits on its background work
   for (const a of Array.isArray(list) ? list : []) {
     if (!a || !ROW_LIVE.includes(a.status)) continue
@@ -303,7 +304,7 @@ function rowSchedule($) {
 // Skip the timer while the line is known to be unwanted (rechecked every ROW_RECHECK_MS).
 async function rowMaybeSchedule($) {
   if (rowState.wanted === false && !rowState.shown && rowState.checkedAt !== undefined) {
-    const now = await $.clock.now()
+    const now = await nowMs($)
     if (now - rowState.checkedAt < ROW_RECHECK_MS) return
   }
   rowSchedule($)
@@ -331,7 +332,7 @@ export async function rowStepStart($, request) {
       }
     }
     // endMs cleared: an agent that resumes (after its background work, or a message) runs again.
-    rowState.agents.set(request.agentId, { ...prev, name, teammate, model: request.model, effort: request.effort, startMs: prev.startMs ?? (await $.clock.now()), endMs: undefined })
+    rowState.agents.set(request.agentId, { ...prev, name, teammate, model: request.model, effort: request.effort, startMs: prev.startMs ?? (await nowMs($)), endMs: undefined })
     rowState.done.delete(request.agentId)
     uiTouch($)
     await rowMaybeSchedule($)
@@ -377,7 +378,7 @@ export async function rowTurnComplete($, e) {
     if (e.agentId !== undefined) {
       rowState.done.add(e.agentId)
       const info = rowState.agents.get(e.agentId)
-      if (info && info.endMs === undefined) rowState.agents.set(e.agentId, { ...info, endMs: await $.clock.now() })
+      if (info && info.endMs === undefined) rowState.agents.set(e.agentId, { ...info, endMs: await nowMs($) })
     }
     uiTouch($)
     if (rowState.shown || e.agentId !== undefined) await rowMaybeSchedule($)

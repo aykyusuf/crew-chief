@@ -4,6 +4,10 @@ crew-chief bundles pinned copies of the agent skills below under `skills/<name>/
 
 Names such as Anthropic, Cloudflare, Vercel, Emil Kowalski, OpenDesign and the brand logos theSVG points to are trademarks or names of their owners. No license in this file grants rights to them, and their appearance here does not mean they endorse crew-chief.
 
+## Mascot artwork
+
+`assets/mascot/` holds 18 SVG files copied from the unofficial community project [Mascot Studio](https://github.com/Harriszed/mascot-studio) (commit `ed7fc7f`), poses of Claude's mascot for the optional band mascot (`mascot.on`). `data/terminal-mascot.json` holds small pixel frames and `data/terminal-mascot-image.json` PNG frames at the drawings' own size, both made from those files (`tools/build_terminal_mascot.py`) for the terminal mascot (`mascot.terminal`); it is derived from the same artwork and under the same terms. They are not covered by crew-chief's MIT license, and their permission to redistribute is not verified; see `assets/mascot/NOTICE.md`.
+
 ## Skills
 
 | Skill | Source | Pinned commit | License |
@@ -13,7 +17,7 @@ Names such as Anthropic, Cloudflare, Vercel, Emil Kowalski, OpenDesign and the b
 | `choreograph` | [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/64eb3deb9a5fbfa041faf783e0bc3fd635872e9c/skills/choreograph) | `64eb3de` | MIT |
 | `design-taste-frontend` | [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill/tree/3c7017d636c3a4aad378433ea6d0cfa6c921da4a/skills/taste-skill) | `3c7017d` | MIT |
 | `frontend-design` | [anthropics/skills](https://github.com/anthropics/skills/tree/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/skills/frontend-design) | `e4bb5d9` | Apache-2.0 |
-| `frontend-ui-engineering` | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills/tree/8c99fa36d90068c82d547f7c12a9d67a3e95f4ee/skills/frontend-ui-engineering) | `8c99fa3` | MIT |
+| `frontend-ui-engineering` | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills/tree/e997ac5b9a74eab332d5e9793bb38a38c8cfdd74/skills/frontend-ui-engineering) | `e997ac5` | MIT |
 | `interaction-design` | [wshobson/agents](https://github.com/wshobson/agents/tree/42203085cfc5736204bf0f6d436dff7e1da0bf3f/plugins/ui-design/skills/interaction-design) | `4220308` | MIT |
 | `remove-animations` | [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/64eb3deb9a5fbfa041faf783e0bc3fd635872e9c/skills/remove-animations) | `64eb3de` | MIT |
 | `security-audit` | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill/tree/c1c8a8c1471069fb0e188eeaff69b8e8db6564a8/skills/security-audit) | `c1c8a8c` | MIT |
@@ -65,8 +69,8 @@ Names such as Anthropic, Cloudflare, Vercel, Emil Kowalski, OpenDesign and the b
 
 ### `frontend-ui-engineering`
 
-- Source: https://github.com/addyosmani/agent-skills/tree/8c99fa36d90068c82d547f7c12a9d67a3e95f4ee/skills/frontend-ui-engineering
-- Pinned commit: `8c99fa36d90068c82d547f7c12a9d67a3e95f4ee` (fetched 2026-11-20)
+- Source: https://github.com/addyosmani/agent-skills/tree/e997ac5b9a74eab332d5e9793bb38a38c8cfdd74/skills/frontend-ui-engineering
+- Pinned commit: `e997ac5b9a74eab332d5e9793bb38a38c8cfdd74` (fetched 2026-11-27)
 - License: MIT
 - Copyright: Copyright (c) 2025 Addy Osmani
 - Changes: Unmodified.

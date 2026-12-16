@@ -689,3 +689,13 @@ test('local rsync and scp with variable operands are not remote; host:path still
   assert.equal(one('sftp $HOST').verdict.kind, 'unknown')
   assert.equal(one('ssh prod rm -rf /srv/x').host, 'prod')
 })
+
+import { READONLY_AGENTS } from '../hooks/guard-logic.mjs'
+
+test('READONLY_AGENTS names the same agents as scripts/readonly-guard.sh (browser-researcher included)', () => {
+  const sh = readFileSync(new URL('../scripts/readonly-guard.sh', import.meta.url), 'utf8')
+  const line = /^\s*(scanner\|[^)]*)\) ;;$/m.exec(sh)
+  assert.ok(line, 'the --project agent list in readonly-guard.sh')
+  assert.deepEqual([...READONLY_AGENTS].sort(), line[1].split('|').sort())
+  assert.ok(READONLY_AGENTS.includes('browser-researcher'))
+})

@@ -11,6 +11,19 @@ input=$(tr '\n' ' ')
 field() { printf '%s' "$input" | sed -nE "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"(([^\"\\\\]|\\\\.)*)\".*/\\1/p"; }
 cwd=$(field cwd)
 source=$(field source)
+sid=$(field session_id)
+case "$sid" in *[!A-Za-z0-9_-]*) sid= ;; esac
+
+# pend <kind> <token> <record line>: record an offer only after it was shown. Writes offers/<session8>/pending-<kind>;
+# the Stop hook (offer-seen.sh stop) writes the record once <token> appears in Claude's answer. Returns 1 when that
+# cannot work (no session id, no jq for the Stop hook): the caller then records right away, as before.
+pend() {
+  [ -n "$sid" ] && [ -n "${CLAUDE_PLUGIN_DATA:-}" ] || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+  _pd="$CLAUDE_PLUGIN_DATA/offers/$(printf '%s' "$sid" | cut -c1-8)"
+  mkdir -p "$_pd" 2>/dev/null || return 1
+  printf '%s\n%s\n' "$2" "$3" > "$_pd/pending-$1" 2>/dev/null
+}
 
 # Session handoff offer (see skills/crew-handoff). Printed at most once per project, only on a fresh
 # start, only in a git repository that has no handoff-like files yet, and only when the answer can be
@@ -101,9 +114,13 @@ night_report() {
     rep="$(dirname "$st")/REPORT.md"
     [ -f "$rep" ] || continue
     grep -qxF "$rep" "$shown" 2>/dev/null && continue
-    printf '%s\n' "$rep" >> "$shown" 2>/dev/null
+    # Recorded as shown once the answer names the report (Stop hook); without a session id or jq, right away.
+    rel="night/${rep#"$root"/night/}"
+    name=${rel#night/}; name=${name%/REPORT.md}
+    case "$name" in *[!A-Za-z0-9_-]*) name=x ;; esac
+    pend "night.$name" "$rel" "$rep" || printf '%s\n' "$rep" >> "$shown" 2>/dev/null
     printf '%s\n' '<crew-chief-night-report>' \
-      "A night run ended and its report is waiting: $rep. Before anything else in your first answer, give the user its verdict line and the 'Needs you' items (short), then do what they asked." \
+      "A night run ended and its report is waiting: $rep. Before anything else in your first answer, give the user its verdict line and the 'Needs you' items (short), then do what they asked. End that answer with one line naming the report file as $rel." \
       '</crew-chief-night-report>'
   done
   return 0
@@ -134,13 +151,16 @@ handoff_check() {
     esac
   fi
   mkdir -p "$CLAUDE_PLUGIN_DATA" 2>/dev/null || return 0
-  printf '%s\t%s\n' "$root" "$now" >> "$checks" 2>/dev/null || return 0
+  # Recorded once the answer carries the "Handoff check:" line (Stop hook); without a session id or jq, right away.
+  if ! pend handoff-check 'Handoff check' "$root	$now"; then
+    printf '%s\t%s\n' "$root" "$now" >> "$checks" 2>/dev/null || return 0
+  fi
 
   facts=
   if [ -f "$hdir/STATUS.md" ]; then
     n=$(wc -c < "$hdir/STATUS.md" 2>/dev/null | tr -d ' ')
     case "$n" in ''|*[!0-9]*) ;; *) [ "$n" -gt 6144 ] && facts="$facts
-- STATUS.md is $((n / 1024)) KB (limit 6 KB: it should describe the present only)." ;; esac
+- STATUS.md is $((n / 1024)) KB (limit 6 KB: it should describe the present only; /crew-tidy archive moves Now and Failed attempts lines older than 30 days, never Constraints)." ;; esac
   fi
   # The routine block crew-handoff copied into CLAUDE.md is never rewritten; when it predates a step the plugin's
   # template has now (the repeated-mistake rule, 2026-11-21), Claude offers the user the missing lines once a week.
@@ -181,11 +201,22 @@ handoff_check() {
     '<crew-chief-handoff-check>' \
     "This project's handoff files ($hdir) have not been checked in the last 7 days (once a week per project; advisory only, never blocking)." \
     'While you do the session-start reading you do anyway (STATUS.md, tasks.json, git log -15), do ONE consistency pass, with no extra commands: does STATUS.md "Now" / "Next" agree with the recent git log and the tasks.json statuses? Is any task in_progress with stale or missing evidence?' \
-    "Do the user's request first; do not delay or interrupt it for this. At the end of your first answer, report what you found in at most 3 lines (say nothing at all when everything is consistent). Do not edit the files for this unless the user asks."
+    "Do the user's request first; do not delay or interrupt it for this. At the end of your first answer, report what you found in at most 3 lines, the first starting with \"Handoff check:\" (keep those two words as written, untranslated); when everything is consistent, that one line says so. Do not edit the files for this unless the user asks."
   if [ -n "$facts" ]; then
     printf '%s\n' "Size facts measured at session start:$facts" 'Mention them in the same lines; "/crew-tidy" gives the detail and "/crew-tidy archive" moves old PROGRESS.md entries.'
   fi
   printf '%s\n' '</crew-chief-handoff-check>'
+}
+
+# jq is missing: many hooks do `command -v jq || exit 0` and quietly switch their feature off. Say so once per session
+# (startup only; the hook runs once per session start). Uses no jq itself, and prints nothing when jq is on PATH.
+jq_notice() {
+  [ "$source" = "startup" ] || return 0
+  command -v jq >/dev/null 2>&1 && return 0
+  printf '%s\n' '<crew-chief-jq-missing>' \
+    'jq is not installed, so these crew-chief features are off without any message: the commit, verify, security, UI and Fable gates, night mode (its guard and stop hook), the model-switch question, the skill hint and offer, the UI agent rules, the progress and panel rows, and the night report.' \
+    'In your first answer add one short line, in the user'"'"'s language: install jq (macOS: brew install jq; Debian/Ubuntu: apt install jq) and restart Claude Code.' \
+    '</crew-chief-jq-missing>'
 }
 
 if [ -n "$cwd" ] && [ -f "$cwd/CLAUDE.md" ] && grep -q '<!-- crew-chief:start' "$cwd/CLAUDE.md"; then
@@ -194,6 +225,7 @@ if [ -n "$cwd" ] && [ -f "$cwd/CLAUDE.md" ] && grep -q '<!-- crew-chief:start' "
   handoff_check
   security_rescan
   night_report
+  jq_notice
   exit 0
 fi
 
@@ -208,8 +240,8 @@ printf '%s\n' \
   '' \
   'Tiers (agent type, default model/effort):' \
   '- main session: back-and-forth with the user, design or product decisions, planning, tightly coupled work, quick fixes.' \
-  '- crew-chief:scanner (haiku/low): mechanical lookups, filtering long logs or test output.' \
-  '- crew-chief:deep-reader (sonnet/medium): read-only analysis across several files, root cause from code, code plus web research (read-only; a long report goes to a file in the crew-chief reports folder and a short summary comes back).' \
+  '- crew-chief:scanner (haiku/low): mechanical lookups (where is X, which files use Y), filtering long logs or test output.' \
+  '- crew-chief:deep-reader (sonnet/medium): read-only analysis across several files (reading, counting or summarising many files), root cause from code, code plus web research (read-only; a long report goes to a file in the crew-chief reports folder and a short summary comes back).' \
   '- crew-chief:implementer (sonnet/medium): changes where files, change, and check are all specified.' \
   '- crew-chief:ui-implementer (sonnet/medium): UI code (components, styles, pages, screens, Flutter widgets, SwiftUI views) with the design skills preloaded; UI code goes here, not to implementer. Pass model and effort on every UI call (the UI hint carries the table, data/ui-policy.json; sonnet/medium is only the default, never Fable unless the user asks). The brief names the project UI profile (.crew-chief/ui-profile.json), the extra skills to load and the reference image paths; a UI brief without them, or sent to another writing agent, is held back once.' \
   '- crew-chief:mechanic (haiku/low): rote edits in named files with a verify command (renames, same line in many files, applying a given diff); anything needing judgement goes to implementer.' \
@@ -221,7 +253,8 @@ printf '%s\n' \
   '- crew-chief:ui-tester (sonnet/medium): multi-step browser, emulator, or simulator checks with screenshots; reports pass/fail with evidence; never two UI agents on the same device or browser at once.' \
   '- crew-chief:reviewer (opus/medium): independent review before a commit or PR of a significant or risky change; effort high for risky changes, xhigh only for security, data loss, concurrency, money, or shipping code; large diffs go to /code-review.' \
   '- crew-chief:verifier (sonnet/high, read-only): checks a task'\''s done_when or a claim independently and tries to refute it; give it the criteria and the location, not the author'\''s conclusion. Use before calling a task done.' \
-  '- crew-chief:researcher (sonnet/medium, read-only): web research with sources: claims that each carry a URL, an access date and a verbatim quote; the brief names the role (research, verify, counter-evidence). The result goes to a JSON file in the crew-chief reports folder.' \
+  '- crew-chief:researcher (sonnet/medium, read-only): any web research with sources, also outside /crew-research: claims that each carry a URL, an access date and a verbatim quote; the brief names the role (research, verify, counter-evidence). The result goes to a JSON file in the crew-chief reports folder; when the project wants a .md file (docs/...), keep the researcher and convert the JSON yourself with node <crew-chief plugin>/scripts/research-export.mjs <result.json> <out.md> (a claims table plus the gaps).' \
+  '- crew-chief:browser-researcher (sonnet/medium, read-only): web research in a real browser (its own Claude in Chrome tab) for the pages the researcher listed under `unreachable` (HTTP 403 bot protection, JavaScript-only pages, files over 10 MB, archive pages). Give it the URLs and the question in the brief (it can open only the hosts of those URLs, only in its own tab, and has no WebFetch); same JSON result as the researcher; it reports back to you. One at a time, never next to ui-tester or ui-scout on the same browser; it never logs in, submits forms, buys, posts, downloads or uploads (a hook enforces its limits). Before starting it, make sure a browser is connected with the browser preflight of the crew-research skill (step 7d).' \
   '- crew-chief:critic (opus/medium, read-only): strict grader for visual or quality-sensitive results against a rubric (screenshots, renders, documents); one clear defect blocks the top grade. Use when an author agent called its own visual work fine.' \
   '- crew-chief:security-reviewer (opus/high, read-only, security-audit skill preloaded): security review when a change alters behaviour at a trust boundary (auth, money, input reaching SQL/shell/paths, secrets, data-moving migrations); most commits need none. Smallest fitting setting: sonnet/medium for one focused question, opus/medium usually, opus/high for broad or money/permission/migration changes, xhigh only for a large cross-cutting change before it ships or when the user asks. /crew-chief:security runs it; a gate holds back a larger commit of such files once with this guide (small edits only get a note).' \
   '' \
@@ -233,10 +266,13 @@ printf '%s\n' \
   '- If a tier reports "stopped", escalate one step: implementer -> implementer-hard -> main session.' \
   '- The Agent tool'\''s model and effort parameters override a tier'\''s defaults for one call; use them when the user names a model or effort ("give this to Sonnet at medium").' \
   '- User overrides win and last until they say otherwise: "do it yourself" = solo; "use agents" = delegate; "X directly with Opus" = X stays in the main session.' \
-  '- Subagents cannot see your skill list. When a task needs a skill, name it in the brief; every tier except scanner, mechanic and ui-smoke can load it with the Skill tool. For skill-heavy work you may use general-purpose, but pass model explicitly, because it otherwise inherits the main model.' \
+  '- Pick the tier by the work, not by the output format: web research with sources goes to crew-chief:researcher, reading or counting across several files to crew-chief:deep-reader, lookups and log filtering to crew-chief:scanner; pages the researcher lists under `unreachable` then go to crew-chief:browser-researcher (one run over the collected URLs). Use general-purpose only when no tier fits, and say why in one sentence in the call'\''s description or the brief; a research brief sent to general-purpose without a reason is held back once.' \
+  '- Subagents cannot see your skill list. When a task needs a skill, name it in the brief; every tier except scanner, mechanic and ui-smoke can load it with the Skill tool. Only when the work needs a skill and the fitting tier is one of those three may you use general-purpose instead (say so in the description), and pass model explicitly, because it otherwise inherits the main model.' \
+  '- Read-only agents (researcher, critic, verifier, ...) write their result only into the crew-chief reports folder, whatever output path the brief names; plan for that and copy or convert the file yourself (research-export.mjs turns a researcher result into Markdown).' \
   '- For polling, waiting, scheduling, workflows, or agent teams, load the crew-chief:crew-routing skill first.' \
   '</crew-chief-policy>'
 handoff_offer
 handoff_check
 security_rescan
 night_report
+jq_notice

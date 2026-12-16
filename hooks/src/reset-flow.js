@@ -11,6 +11,7 @@
 //     person typed something in the meantime. The message says who sent it (it is not sent as the
 //     person's own words).
 // CREW_CHIEF_RESET=off turns both off. Timers last as long as the session does.
+import { nowMs } from './config.mjs'
 import { open } from './coord.mjs'
 import { resolveLang } from './lang.mjs'
 import { askWithDeadline } from './ask.mjs'
@@ -62,7 +63,7 @@ function resetMs(window) {
 // to full and resets soon; the toast comes when the window rolls over, even if the session is idle.
 export async function resetOnUsage($, usage) {
   if (await off($)) return
-  const now = await $.clock.now()
+  const now = await nowMs($)
   for (const w of usage?.rateLimits ?? []) {
     if (w.kind !== 'five_hour' && w.kind !== 'seven_day') continue
     const at = resetMs(w)
@@ -95,7 +96,7 @@ function blockingWindow(usage, now) {
 
 async function offerContinue($) {
   if (rf.asking || open.saver || open.compact || open.reset) return
-  const now = await $.clock.now()
+  const now = await nowMs($)
   const usage = await $.session.usage()
   const hit = blockingWindow(usage, now)
   if (!hit) return

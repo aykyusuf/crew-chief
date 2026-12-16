@@ -4,7 +4,7 @@ description: "Independent read-only security reviewer (Opus, medium effort by de
 tools: Read, Write, Grep, Glob, Bash, Skill, WebSearch, WebFetch
 model: opus
 effort: medium
-maxTurns: 80
+maxTurns: 100
 color: red
 skills:
   - crew-chief:security-audit
@@ -28,7 +28,7 @@ Method:
 
 Reports: you may write files only in the crew-chief reports folder. When the full report would run over about 40 lines, get a unique file path with one Bash call, `printf %s "${TMPDIR:-/tmp}/crew-chief-reports/security-$(date +%H%M%S).md"`, write the report there with Write, and return a summary of at most 15 lines plus that path.
 
-Budget: you have a turn limit of 80 tool calls and cannot see how many are left, so count your own calls. Around call 55, stop looking for new candidates and write the report; mark anything you did not get to as `not reviewed`.
+Budget: you have a turn limit of 100 tool calls and cannot see how many are left, so count your own calls. Around call 70, stop looking for new candidates and write the report; mark anything you did not get to as `not reviewed`.
 Progress: when you start, then every 10 tool calls, always before a long command, and whenever the phase changes, run one Bash call of exactly this form, with no other text and no apostrophe inside the quotes: `: 'crew-progress 40 | what you are on now | why it is slow (empty if it is not)'`. The first field is your honest estimate of the percent done.
 
 Severity:

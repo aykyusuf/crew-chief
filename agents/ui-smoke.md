@@ -4,7 +4,7 @@ description: "Fast, read-only smoke check of a running UI (Haiku, low effort): i
 tools: Read, Grep, Glob, Bash, ToolSearch, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__get_page_text, mcp__claude-in-chrome__read_page, mcp__claude-in-chrome__find, mcp__claude-in-chrome__read_console_messages, mcp__claude-in-chrome__read_network_requests
 model: haiku
 effort: low
-maxTurns: 20
+maxTurns: 30
 color: yellow
 ---
 You do a quick read-only check of a running UI and answer yes or no with evidence. You do not share the caller's conversation; work only from the task text.

@@ -132,6 +132,84 @@
       ]
     },
     {
+      "id": "android-compose",
+      "label": "Android / Jetpack Compose",
+      "detect": [
+        {
+          "file": "app/build.gradle.kts",
+          "grep": "androidx\\.compose|compose[[:space:]]*=[[:space:]]*true|compose\\.bom|compose-bom"
+        },
+        {
+          "file": "app/build.gradle",
+          "grep": "androidx\\.compose|compose[[:space:]]*(=[[:space:]]*)?true|compose-bom"
+        },
+        {
+          "file": "gradle/libs.versions.toml",
+          "grep": "androidx\\.compose|compose-bom"
+        }
+      ],
+      "keywords": [
+        "jetpack compose",
+        "android studio",
+        "androidx",
+        "compose multiplatform",
+        "kotlin multiplatform"
+      ],
+      "prefer": [
+        "jetpack-compose-performance",
+        "migrate-xml-views-to-jetpack-compose",
+        "edge-to-edge",
+        "navigation-3"
+      ],
+      "info": "Not offered at session start: android/skills (Google, Apache-2.0) installs with the Android CLI, not npx, its --all also brings non-UI skills, and where it installs was not verified. The UI agents name it with: install with the Android CLI: android skills add <name> (for example jetpack-compose-performance). The prefer names are the repo's folder names, not verified after an install. Its README says basic Jetpack Compose practice is not covered."
+    },
+    {
+      "id": "react-native",
+      "label": "React Native / Expo",
+      "detect": [
+        {
+          "file": "package.json",
+          "grep": "\"(expo|react-native)\"[[:space:]]*:"
+        },
+        {
+          "file": "app.json",
+          "grep": "\"expo\"[[:space:]]*:"
+        }
+      ],
+      "keywords": [
+        "react native",
+        "react-native",
+        "expo router",
+        "expo-router",
+        "eas build"
+      ],
+      "prefer": [
+        "expo-native-ui",
+        "expo-animation",
+        "expo-router",
+        "expo-design-system",
+        "expo-ui",
+        "react-native-best-practices",
+        "react-navigation"
+      ],
+      "recommend": [
+        {
+          "name": "expo/skills (expo-native-ui, expo-animation, expo-router, expo-design-system)",
+          "source": "expo/skills (MIT, updated 2026-11)",
+          "why": "Expo's own skills for native-looking UI, animation and routing.",
+          "risk": "installed through the third-party `npx skills` CLI; a few skills ship small scripts (eas-workflows fetch.js, expo-ui list-components.js): read them first.",
+          "install": "npx skills@latest add expo/skills --skill '*' -g -a claude-code -y"
+        },
+        {
+          "name": "react-native-best-practices",
+          "source": "callstackincubator/agent-skills (MIT, updated 2026-10)",
+          "why": "React Native performance rules from Callstack.",
+          "risk": "installed through the third-party `npx skills` CLI.",
+          "install": "npx skills@latest add callstackincubator/agent-skills --skill react-native-best-practices -g -a claude-code -y"
+        }
+      ]
+    },
+    {
       "id": "ui-build",
       "label": "UI / frontend design",
       "detect": [
@@ -156,8 +234,6 @@
         "dashboard*",
         "panel tasarım",
         "frontend*",
-        "ön yüz",
-        "on yuz",
         "tasarla*",
         "web sitesi",
         "component design",
@@ -203,6 +279,62 @@
         "tasarım yap*",
         "tasarim yap*",
         "html"
+      ],
+      "nearKeywords": [
+        {
+          "_comment": "Words that also mean a plain thing (ön yüz is the frontend, but also the front face of a coin, a charm or a card): they count only when a word of near is within three words, either order (ön yüz geliştir, ön yüzü tasarla, ön yüzde bir sayfa yap, uygulamanın ön yüzü). scripts/ui-lib.sh _UI_KW_DEFS, shared by ui_is_task and skill-hint.sh.",
+          "words": [
+            "ön yüz*",
+            "on yuz*",
+            "önyüz*",
+            "onyuz*"
+          ],
+          "notWords": [
+            "ön yüzey*",
+            "on yuzey*",
+            "önyüzey*",
+            "onyuzey*"
+          ],
+          "near": [
+            "geliştir*",
+            "gelistir*",
+            "tasarla*",
+            "yap",
+            "yapın",
+            "yapalım",
+            "yapar mısın",
+            "kodla*",
+            "oluştur*",
+            "hazırla*",
+            "düzenle*",
+            "yenile*",
+            "güncelle*",
+            "değiştir*",
+            "build",
+            "make",
+            "create",
+            "design",
+            "develop",
+            "implement",
+            "sayfa*",
+            "ekran*",
+            "arayüz*",
+            "buton*",
+            "bileşen*",
+            "tema*",
+            "uygulama*",
+            "site*",
+            "web",
+            "page*",
+            "screen*",
+            "component*",
+            "app",
+            "react",
+            "vue",
+            "html",
+            "css"
+          ]
+        }
       ],
       "prefer": [
         "frontend-design",
@@ -262,6 +394,15 @@
         "web-design-guidelines",
         "accessibility-review",
         "design-critique"
+      ],
+      "recommend": [
+        {
+          "name": "web-quality-skills (Core Web Vitals, performance and quality audits)",
+          "source": "addyosmani/web-quality-skills (MIT, updated 2026-08)",
+          "why": "Performance and Core Web Vitals checks for web pages, which the design skills do not cover.",
+          "risk": "installed through the third-party `npx skills` CLI; not read by crew-chief, so look at its scripts first.",
+          "install": "npx skills@latest add addyosmani/web-quality-skills --skill '*' -g -a claude-code -y"
+        }
       ]
     },
     {
@@ -332,6 +473,217 @@
       ]
     },
     {
+      "id": "dotnet",
+      "label": ".NET / ASP.NET Core",
+      "prefer": [
+        "dotnet-webapi",
+        "optimizing-ef-core-queries"
+      ],
+      "recommend": [
+        {
+          "name": "dotnet-webapi (ASP.NET Core Web API skill from the .NET team)",
+          "source": "dotnet/skills (MIT, updated 2026-11)",
+          "why": "the .NET team's own skills; also EF Core query tuning (optimizing-ef-core-queries).",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; the repo ships many scripts and test fixtures (about 220 script files); the skill folder itself was not fully checked, read it first.",
+          "install": "npx skills@latest add dotnet/skills --skill dotnet-webapi -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "wordpress",
+      "label": "WordPress",
+      "prefer": [
+        "wp-plugin-development",
+        "wp-block-development",
+        "wp-project-triage",
+        "wordpress-router"
+      ],
+      "recommend": [
+        {
+          "name": "wp-plugin-development (WordPress plugin skills from the WordPress project)",
+          "source": "WordPress/agent-skills (license unclear: GitHub reports NOASSERTION; updated 2026-11)",
+          "why": "skills from the WordPress org for plugins, blocks, themes and the REST API.",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; license unclear; the skill ships a Node script (scripts/detect_plugins.mjs), as do wp-block-development and wp-project-triage: read them first.",
+          "install": "npx skills@latest add WordPress/agent-skills --skill wp-plugin-development -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "vue",
+      "label": "Vue",
+      "prefer": [
+        "vue-best-practices",
+        "vue-router-best-practices",
+        "vue-pinia-best-practices",
+        "vue-testing-best-practices"
+      ],
+      "recommend": [
+        {
+          "name": "vue-best-practices",
+          "source": "vuejs-ai/skills (MIT, updated 2026-10)",
+          "why": "Vue 3 best practices (Composition API, reactivity, components); official status of the vuejs-ai org not verified.",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; text only (no scripts in the repo).",
+          "install": "npx skills@latest add vuejs-ai/skills --skill vue-best-practices -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "nuxt",
+      "label": "Nuxt",
+      "prefer": [
+        "nuxt"
+      ],
+      "recommend": [
+        {
+          "name": "nuxt (Anthony Fu's Nuxt skill)",
+          "source": "antfu/skills (MIT, updated 2026-11)",
+          "why": "Nuxt guidance from a Vue and Nuxt core team member; community repo, not the Nuxt org.",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; the nuxt skill is text only, but the repo also has scripts (scripts/cli.ts, an upload .sh in antfu-create-pr): install only --skill nuxt.",
+          "install": "npx skills@latest add antfu/skills --skill nuxt -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "svelte",
+      "label": "Svelte / SvelteKit",
+      "prefer": [
+        "svelte-core-bestpractices",
+        "svelte-code-writer"
+      ],
+      "recommend": [
+        {
+          "name": "svelte-core-bestpractices (from the Svelte team)",
+          "source": "sveltejs/ai-tools (MIT, updated 2026-11)",
+          "why": "official Svelte 5 and SvelteKit guidance from the Svelte org.",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; the skills are text only, but the repo also holds an MCP server (TypeScript) and copies of the same skill name in several folders; which one the CLI picks was not verified.",
+          "install": "npx skills@latest add sveltejs/ai-tools --skill svelte-core-bestpractices -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "angular",
+      "label": "Angular",
+      "prefer": [
+        "angular-developer"
+      ],
+      "recommend": [
+        {
+          "name": "angular-developer (from the Angular team)",
+          "source": "angular/skills (license unclear: none declared; updated 2026-11)",
+          "why": "official Angular skills (signals, components, new apps).",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; no license is declared, so reuse terms are unclear; text only (no scripts in the repo).",
+          "install": "npx skills@latest add angular/skills --skill angular-developer -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "prisma",
+      "label": "Prisma",
+      "prefer": [
+        "prisma-client-api",
+        "prisma-cli",
+        "prisma-orm-setup",
+        "prisma-upgrade-v7"
+      ],
+      "recommend": [
+        {
+          "name": "prisma-client-api (from Prisma)",
+          "source": "prisma/skills (MIT, updated 2026-11)",
+          "why": "Prisma's own skills for the client API, CLI, setup and the v7 upgrade.",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; text only (no scripts in the repo).",
+          "install": "npx skills@latest add prisma/skills --skill prisma-client-api -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "playwright",
+      "label": "Playwright",
+      "prefer": [
+        "playwright-cli"
+      ],
+      "recommend": [
+        {
+          "name": "playwright-cli (from Microsoft)",
+          "source": "microsoft/playwright-cli (Apache-2.0, updated 2026-11)",
+          "why": "drives a real browser through the Playwright CLI to test and check pages.",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; the skill is text only but runs the playwright-cli tool, which must be installed and opens a browser.",
+          "install": "npx skills@latest add microsoft/playwright-cli --skill playwright-cli -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "terraform",
+      "label": "Terraform",
+      "prefer": [
+        "terraform-style-guide",
+        "terraform-test",
+        "refactor-module"
+      ],
+      "recommend": [
+        {
+          "name": "terraform-style-guide (from HashiCorp)",
+          "source": "hashicorp/agent-skills (MPL-2.0, updated 2026-11)",
+          "why": "HashiCorp's style, test and module-refactor skills; most other skills in the repo are for provider authors.",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; the chosen skills are text only; the repo has a few scripts (terraform-search-import/scripts/list_resources.sh).",
+          "install": "npx skills@latest add hashicorp/agent-skills --skill terraform-style-guide -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "aws",
+      "label": "AWS",
+      "prefer": [
+        "aws-lambda",
+        "aws-serverless-deployment",
+        "aws-step-functions"
+      ],
+      "recommend": [
+        {
+          "name": "aws-lambda (from AWS Labs)",
+          "source": "awslabs/agent-plugins (Apache-2.0, updated 2026-11)",
+          "why": "AWS Labs skills for Lambda, serverless deployment and Step Functions.",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; the chosen skills are text only, but the repo ships many scripts (validate-template.sh, database cluster scripts that create and delete clusters): read before installing more.",
+          "install": "npx skills@latest add awslabs/agent-plugins --skill aws-lambda -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "mongodb",
+      "label": "MongoDB",
+      "prefer": [
+        "mongodb-schema-design",
+        "mongodb-query-optimizer",
+        "mongodb-connection"
+      ],
+      "recommend": [
+        {
+          "name": "mongodb-schema-design (from MongoDB)",
+          "source": "mongodb/agent-skills (Apache-2.0, updated 2026-11)",
+          "why": "MongoDB's own skills for schema design, query tuning and connections (Atlas-oriented).",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; the chosen skills are text only; the repo has scripts (create-ephemeral.sh, quickstart_complete.py) and copies of the same skill name in several folders; which one the CLI picks was not verified.",
+          "install": "npx skills@latest add mongodb/agent-skills --skill mongodb-schema-design -g -a claude-code -y"
+        }
+      ]
+    },
+    {
+      "id": "redis",
+      "label": "Redis",
+      "prefer": [
+        "redis-core",
+        "redis-security",
+        "redis-connections"
+      ],
+      "recommend": [
+        {
+          "name": "redis-core (from Redis)",
+          "source": "redis/agent-skills (MIT, updated 2026-11)",
+          "why": "Redis's own skills for data structures, security and connections; many others in the repo are for Redis AI features.",
+          "risk": "installed through the third-party `npx skills` CLI, which downloads the package when it runs; the chosen skills are text only; the repo has build scripts and a second copy of each skill under plugins/.",
+          "install": "npx skills@latest add redis/agent-skills --skill redis-core -g -a claude-code -y"
+        }
+      ]
+    },
+    {
       "id": "structure-map",
       "label": "Project map (structure-map)",
       "minFiles": 60,
@@ -398,14 +750,7 @@
       "label": "a new project or feature",
       "offer": {
         "skill": "crew-chief:crew-brief"
-      },
-      "keywords": [
-        "yeni proje*",
-        "new project",
-        "yeni özellik*",
-        "new feature",
-        "feature ekle*"
-      ]
+      }
     }
   ]
 }

@@ -219,6 +219,14 @@ test('a read-only agent gets a plain deny every time; its read-only commands pas
   expect(s.ran).toEqual(['ssh prod.example.com uptime', 'ssh x.db.example.com uptime'])
 })
 
+test('browser-researcher is a read-only agent for the guard too (plain deny, no retry)', async ($, on) => {
+  harness(on, { file: CONFIG, agents: [{ id: 'b1', type: 'crew-chief:browser-researcher' }] })
+  await start($)
+  const d = await bash($, 'ssh prod.example.com "rm -rf /srv/old"', 'b1')
+  expect(d.deny).toContain('this agent is read-only')
+  expect((await bash($, 'ssh prod.example.com "rm -rf /srv/old"', 'b1')).deny).toContain('cannot be retried')
+})
+
 test('a failing agent list is treated as an ordinary agent', async ($, on) => {
   harness(on, { file: CONFIG, agentListFails: true })
   await start($)

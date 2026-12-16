@@ -10,8 +10,10 @@
 // counts, one card per entry newest first, and a pressed card opens to its detail and what to check.
 // A pane is closed with its mark, ctrl+x x, or the command; its timer stops with it. Any failure leaves the
 // engine's own drawing.
+import { nowMs } from './config.mjs'
 import { rowTimeline } from './agent-row.mjs'
-import { AV_PANE_ID, avClosed, avTree } from './agent-view.mjs'
+import { AV_PANE_ID, avClosed, avPaneSeenText, avTree } from './agent-view.mjs'
+import { SP_PANE_ID, spClosed, spReset, spTree } from './settings-pane.mjs'
 import { uiLinesTree } from './crew-ui.mjs'
 import { guardLogList, guardSummary } from './guard.mjs'
 import { findHandoff } from './handoff.mjs'
@@ -35,6 +37,50 @@ let guardSelected
 // timer redraws only when what a pane shows would change. Every redraw also redraws the band above the prompt.
 const paneSeen = new Map()
 
+// The close probe: the last few `ui.close` events this plugin heard, newest last, for `/crew-ui why`. Each holds
+// the time, the pane id, who closed it (e.origin.kind), how the close ended (ok, deny, threw) and our panes as the
+// engine listed them right after (`id:shown/placed`). Ids and words only: nothing a pane shows is kept.
+const PANE_CLOSE_KEPT = 5
+const paneCloses = []
+
+async function paneCloseNote($, id, kind, outcome) {
+  try {
+    let at
+    try {
+      at = await nowMs($)
+    } catch (err) {
+      at = undefined
+    }
+    let after
+    try {
+      // A build without $.ui.panes throws here: the note says it could not be read.
+      const list = await $.ui.panes()
+      after = (Array.isArray(list) ? list : [])
+        .filter((p) => p && typeof p.id === 'string')
+        .map((p) => `${p.id}:${p.isShown === true ? 'shown' : 'hidden'}/${p.isPlaced === false ? 'waiting' : 'placed'}`)
+        .join(' ')
+      if (after === '') after = 'none'
+    } catch (err) {
+      after = 'could not be read'
+    }
+    paneCloses.push({ at, id: String(id ?? '?').slice(0, 64), kind, outcome, after })
+    while (paneCloses.length > PANE_CLOSE_KEPT) paneCloses.shift()
+  } catch (err) {
+    // Only a note for /crew-ui why.
+  }
+}
+
+// `/crew-ui why`'s line: the closes heard (oldest first) and how the agents pane was last drawn.
+export function paneCloseText() {
+  const clock = (ms) => {
+    if (typeof ms !== 'number' || !Number.isFinite(ms)) return '?'
+    const d = new Date(ms)
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+  }
+  const heard = paneCloses.length === 0 ? 'none heard yet' : paneCloses.map((c) => `${clock(c.at)} ${c.id} ${c.kind} ${c.outcome} -> [${c.after}]`).join(' | ')
+  return `${heard} ; agents pane: ${avPaneSeenText()}`
+}
+
 function stopTimer(timer) {
   try {
     if (timer) timer.cancel()
@@ -54,13 +100,14 @@ function panelsStop() {
 // Called when a session ends or a new one starts: timers do not outlive it.
 export function panesReset() {
   panelsStop()
+  spReset()
 }
 
 function panelsStart($) {
   if (panelTimer) return
   panelTimer = $.clock.every(PANEL_REFRESH_MS, async () => {
     try {
-      paneNow = await $.clock.now()
+      paneNow = await nowMs($)
     } catch (err) {
       // The last time stands; the panes still redraw.
     }
@@ -135,7 +182,7 @@ async function panelLines($, e) {
     pane = text === undefined ? { header: [{ t: 'tasks ', tone: 'dim' }, { t: 'no tasks.json found for this project', tone: 'dim' }], lines: [] } : taskPane(text, { width: columns, maxLines })
     if (pane.error) pane = { header: [{ t: 'tasks ', tone: 'dim' }, { t: pane.error, tone: 'crit' }], lines: [] }
   } else if (e.requestId === PANEL_IDS.agents) {
-    pane = timelinePane(await rowTimeline($), await $.clock.now(), { width: columns, barWidth: Math.max(10, Math.min(30, columns - 62)) })
+    pane = timelinePane(await rowTimeline($), await nowMs($), { width: columns, barWidth: Math.max(10, Math.min(30, columns - 62)) })
   } else {
     pane = guardPane(guardLogList(), { width: columns, maxLines, clock: clockLabel })
   }
@@ -242,6 +289,8 @@ export function registerPanes(on) {
     try {
       // The agent view of /crew-agents (hooks/src/agent-view.js) draws in this same hook.
       if (e.requestId === AV_PANE_ID) return avTree($, e)
+      // The settings pane (hooks/src/settings-pane.js), opened by the band's ⚙.
+      if (e.requestId === SP_PANE_ID) return spTree($, e)
       if (!Object.values(PANEL_IDS).includes(e.requestId)) return next(e)
       if (e.requestId === PANEL_IDS.guard && e.surface === 'desktop') return guardTree($, e)
       return await panelTree($, e)
@@ -251,9 +300,12 @@ export function registerPanes(on) {
   })
 
   // Closed by the person (the mark, ctrl+x x) or by a command: the refresh timer goes when none is left.
+  // The agents pane's state goes only once the close went through (a hook beneath may refuse it and keep the pane
+  // open), and always on `unload` (the engine dropped the pane before the hooks heard of it). Every close is noted
+  // for `/crew-ui why` (paneCloseText): whether it ever arrives from the Desktop's own tab mark is not known.
   on('ui.close', async ($, e, next) => {
+    const kind = typeof e.origin?.kind === 'string' ? e.origin.kind : 'unknown'
     try {
-      if (e.id === AV_PANE_ID) avClosed()
       if (Object.values(PANEL_IDS).includes(e.id)) {
         openPanels.delete(e.id)
         paneSeen.delete(e.id)
@@ -265,7 +317,24 @@ export function registerPanes(on) {
     } catch (err) {
       // The pane closes either way.
     }
-    return next(e)
+    let r
+    let outcome = 'ok'
+    try {
+      r = await next(e)
+      if (r && typeof r === 'object' && typeof r.deny === 'string') outcome = 'deny'
+    } catch (err) {
+      outcome = 'threw'
+      throw err
+    } finally {
+      try {
+        if (e.id === AV_PANE_ID && (outcome === 'ok' || kind === 'unload')) avClosed()
+        if (e.id === SP_PANE_ID && (outcome === 'ok' || kind === 'unload')) spClosed()
+      } catch (err) {
+        // Nothing left to clear.
+      }
+      await paneCloseNote($, e.id, kind, outcome)
+    }
+    return r
   })
 
   on('command.run', { command: 'crew-panel' }, async ($, e) => {
@@ -282,6 +351,7 @@ export function registerPanes(on) {
       }
       panelsStop()
       avClosed()
+      spClosed()
       return { text: 'crew-panel: closed.' }
     }
     return panelToggle($, word)
@@ -312,7 +382,7 @@ async function panelToggle($, word) {
   if (id === undefined) return { text: 'crew-panel: tasks (tasks.json of this project) | agents (a timeline of this session\'s subagents) | guard (what the command guard stopped) | close.' }
   // Read now, not while drawing: the guard pane's clock and language.
   try {
-    paneNow = await $.clock.now()
+    paneNow = await nowMs($)
     paneLang = await resolveLang($)
   } catch (err) {
     // The last ones stand.

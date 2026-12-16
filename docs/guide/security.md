@@ -1,6 +1,6 @@
 # Security review and verification gate
 
-The read-only `security-reviewer`, the risk map, the commit gate, and the verification gate before commits.
+The read-only `security-reviewer`, the risk map, the commit gate, the verification gate before commits, and the gates' private decision log.
 
 [← README](../../README.md) · [Türkçe](../rehber/security.md)
 
@@ -11,8 +11,18 @@ A separate read-only agent, **`security-reviewer`** (Opus, medium by default; us
 - **`/crew-chief:security [staged | branch | <path or range> | map]`** finds the security-relevant files in scope, picks the model and effort from what they touch, briefs the agent and reports what it found, then offers fixes.
 - **Risk map: `.crew-chief/security-map.json`.** `scripts/security-map.sh scan` lists the project's security-relevant files with a category and a reason, from cheap path and content regexes (no model call; a hit is a reason to look, not a finding). Entries you add by hand (`"manual": true`, or a `"glob"`) are kept on every rescan. A new file Claude writes that matches is added to an existing map (PostToolUse on Write and Edit); a map older than 7 days is rescanned in the background at session start. Whether the map goes into git is your choice.
 - **Commit gate.** `scripts/security-gate.sh` (PreToolUse on Bash) looks at Claude's `git commit` when the files going in (staged, `-a`, or a `git add` in the same command) are security-relevant. Every such commit is held once (the hold is cheap: no agent runs unless Claude decides one is needed) with a short decision guide: first whether a review is worth it at all (most commits need none: mechanical edits, tests, text, behaviour-keeping refactors), and if so the smallest fitting model and effort (xhigh never by default). The size of the change and any risky pattern in the changed lines (a removed permission check, input added to a query, money arithmetic) are named as hints; a small plain change is marked as most likely needing no review. The file and line rules know Turkish domain words too (odeme, tahsilat, fatura, bakiye, kur, doviz, altin, kasa, fiyat, tutar, yetki, sifre, oturum). The identical command retried within 4 hours passes. It only sees Claude's commits, not the ones you type in a terminal. `CREW_CHIEF_SECURITY_GATE=off` turns it off.
+- **The gate is a review prompt, not a hard control.** It only sees a `git commit` that Claude's Bash tool runs directly, and the identical retry passes for 4 hours. It can miss other forms: `bash -c "git commit ..."`, `$(git commit ...)`, `/usr/bin/git commit`, `git --no-pager commit`, merge, cherry-pick, am and rebase, `cd other-repo && git commit` (it reads the session's repo), and a command that carries `--dry-run` text anywhere. Do not rely on it as a security boundary.
 - **Saver.** The plain saver keeps it at high (only xhigh and max come down to high); ultra-saver asks you before it runs on Opus (no answer: Sonnet at high).
 
 ## Verification gate
 
 Before Claude's `git commit`, crew-chief checks whether a test, build or check (or a `verifier`, `reviewer` or `ui-tester` agent) ran in this session since the last commit. Default `observe`: the commit runs and Claude is told to say in the message what verified it (`Verified: npm test (42 passed)` or `Verified: not run (docs only)`). `enforce` holds the commit back, at most twice per session; `off` turns it off. Set it with `CREW_CHIEF_VERIFY_GATE` or `"verify.gate"` in `.claude/crew-chief.json`.
+
+## Gate decision log
+
+So false alarms can be measured rather than noticed late, the security gate, the two UI gates (`ui-write-check`, `ui-brief-check`) and the verification gate write one line per decision: a hold, a retry that passed right after a hold, a named exemption (a UI file outside the project, a write by `ui-implementer`, a docs-only brief with UI words), counted only where the gate would otherwise have held, or the verification gate's observe note (`noted`, which never holds). Plain passes are not recorded.
+
+- **What a line holds:** the time, the gate, the decision (`held`, `passed-retry`, `exempt`, `noted`), a coarse kind (the risk categories plus `new` or `small` for the security gate, the file extension or agent type for the UI gates, `observe` or `enforce` for the verification gate) and a short fingerprint of gate + kind so repeats can be counted. **Never** a command, commit message, file path, file name, brief or secret.
+- **Where:** `~/.claude/plugins/data/<plugin>/gate-log/<yyyy-mm>/<first 8 characters of the session id>.tsv`, one file per session, at most 2000 lines each; month folders older than 90 days are removed (checked at most once a day). It never leaves your machine: nothing is sent anywhere.
+- **Reading it:** `sh <plugin folder>/scripts/gate-log.sh summary [days]` (default 14 days, or ask Claude to run it) prints, per gate, the held, passed-retry and exempt counts (and `noted` apart, outside the ratio), the retry ratio (passed-retry divided by held: near 1 means the hold is mostly waved through, likely a false alarm), the five kinds held most often and the number of sessions. The numbers are only as good as the logging points: passes the gates never look at are not counted.
+- **Deleting it:** remove the `gate-log` folder; it is recreated on the next hold. Uninstalling the plugin deletes it with the rest of the plugin's data.

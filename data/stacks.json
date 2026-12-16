@@ -1,0 +1,1815 @@
+{
+  "_comment": [
+    "Stack registry for the stack note given to the non-UI agents at start (scripts/subagent-start.sh, scripts/stack-lib.sh). The shipped notes are empty by decision (a 6-run A/B on one seeded fixture on Opus showed no extra recall); detection, skill lines, caps and the Skills report stay, and notes a user adds in ~/.claude/crew-chief-stacks.json still work.",
+    "stacks.<id>: label; detect {priority (lower first, 50 when unset; the caps drop the highest numbers first, see rolePriority), any [{file: relative glob without .. or brackets, grep: optional ERE on the first 256 KB}], contradicts [ids]} with the same matcher as the UI platform registry (data/ui-policy.json platforms); detectFrom: UI platform ids whose detect 'any' (and 'source') rules are reused instead of copying their regexes; catalog: a data/skill-catalog.json category id whose 'prefer' skills are named when installed; notes {all: string, write: [..], review: [..], security: [..]}; briefWords: words in a brief that name the stack when the folder has no stack files yet (whole words, case-insensitive, Turkish letters folded, a trailing * matches a word prefix).",
+    "stacks.<id>.subs.<sub>: a sub-stack shown in brackets after the label, only when its parent is found: label, grep (an ERE tried on the parent's 'any' files) or its own any list, optional catalog, notes and briefWords with the same shape.",
+    "stacks.<id>.sourceScan: {names: [file globs], grep: ERE, depth, maxFiles}: checked only when no 'any' rule hit, in the project folder only, with the skipped folders below and a byte cap per file.",
+    "roles: which note lists each agent type gets (agent type without the crew-chief: prefix). caps: at most 'stacks' stacks with notes and 'chars' characters for the whole block; the notes go in priority order and the caps drop from the end. rolePriority.<role>.<id>: a priority that replaces detect.priority for that role's notes only (the security reviewer puts the infra stacks right after the languages and frameworks, ahead of the data stores and money); the stacks line keeps the registry order.",
+    "A note string that starts with TODO-content is a placeholder and is never shown to an agent.",
+    "A user file ~/.claude/crew-chief-stacks.json is merged on top (objects key by key, lists and strings replaced); in its 'stacks' only ids of letters, digits, . _ - are kept and a value that is not an object is dropped where this file has an object."
+  ],
+  "roles": {
+    "implementer": [
+      "write"
+    ],
+    "implementer-hard": [
+      "write"
+    ],
+    "reviewer": [
+      "review"
+    ],
+    "verifier": [
+      "review"
+    ],
+    "planner": [
+      "review"
+    ],
+    "deep-reader": [
+      "review"
+    ],
+    "security-reviewer": [
+      "security",
+      "review"
+    ]
+  },
+  "caps": {
+    "stacks": 5,
+    "chars": 2200
+  },
+  "rolePriority": {
+    "security-reviewer": {
+      "terraform": 39.1,
+      "kubernetes": 39.2,
+      "aws": 39.3,
+      "docker": 39.4,
+      "github-actions": 39.5,
+      "gitlab-ci": 39.6,
+      "nginx": 39.7
+    }
+  },
+  "scan": {
+    "maxDirs": 60,
+    "standard": [
+      "backend",
+      "frontend",
+      "server",
+      "client",
+      "api",
+      "web",
+      "mobile",
+      "app",
+      "src"
+    ],
+    "groups": [
+      "apps",
+      "packages",
+      "services"
+    ],
+    "skip": [
+      "node_modules",
+      ".git",
+      "vendor",
+      "build",
+      "dist",
+      ".dart_tool",
+      "Pods",
+      ".venv",
+      "venv",
+      "__pycache__",
+      "target",
+      "test",
+      "tests",
+      "__tests__",
+      "spec",
+      "fixtures",
+      "docs",
+      "examples",
+      "DerivedData"
+    ]
+  },
+  "stacks": {
+    "python": {
+      "label": "Python",
+      "detect": {
+        "priority": 10,
+        "any": [
+          {
+            "file": "pyproject.toml"
+          },
+          {
+            "file": "requirements*.txt"
+          },
+          {
+            "file": "Pipfile"
+          },
+          {
+            "file": "setup.py"
+          },
+          {
+            "file": "setup.cfg"
+          }
+        ]
+      },
+      "subs": {
+        "fastapi": {
+          "label": "FastAPI",
+          "grep": "(^|[^[:alnum:]_-])fastapi([^[:alnum:]_-]|$)",
+          "catalog": "python-backend",
+          "briefWords": [
+            "fastapi"
+          ],
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "django": {
+          "label": "Django",
+          "grep": "(^|[^[:alnum:]_-])[Dd]jango([^[:alnum:]_-]|$)",
+          "briefWords": [
+            "django"
+          ],
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "flask": {
+          "label": "Flask",
+          "grep": "(^|[^[:alnum:]_-])[Ff]lask([^[:alnum:]_-]|$)",
+          "briefWords": [
+            "flask"
+          ]
+        }
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "python",
+        "pyproject",
+        "pip",
+        "fastapi",
+        "django",
+        "flask"
+      ]
+    },
+    "node-ts": {
+      "label": "Node.js",
+      "detect": {
+        "priority": 12,
+        "any": [
+          {
+            "file": "package.json"
+          }
+        ]
+      },
+      "subs": {
+        "typescript": {
+          "label": "TypeScript",
+          "any": [
+            {
+              "file": "tsconfig.json"
+            },
+            {
+              "file": "tsconfig.*.json"
+            }
+          ],
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "express": {
+          "label": "Express",
+          "grep": "\"express\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "fastify": {
+          "label": "Fastify",
+          "grep": "\"fastify\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "nest": {
+          "label": "NestJS",
+          "grep": "\"@nestjs/core\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "next": {
+          "label": "Next.js",
+          "grep": "\"next\"[[:space:]]*:",
+          "catalog": "react-next",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "react": {
+          "label": "React",
+          "grep": "\"react\"[[:space:]]*:",
+          "catalog": "react-next",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "vue": {
+          "label": "Vue",
+          "grep": "\"vue\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          },
+          "catalog": "vue",
+          "briefWords": [
+            "vue.js",
+            "vuejs",
+            "vue 3"
+          ]
+        },
+        "nuxt": {
+          "label": "Nuxt",
+          "grep": "\"nuxt\"[[:space:]]*:",
+          "catalog": "nuxt"
+        },
+        "svelte": {
+          "label": "Svelte",
+          "grep": "\"svelte\"[[:space:]]*:|\"@sveltejs/kit\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          },
+          "catalog": "svelte",
+          "briefWords": [
+            "svelte"
+          ]
+        },
+        "sveltekit": {
+          "label": "SvelteKit",
+          "grep": "\"@sveltejs/kit\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "angular": {
+          "label": "Angular",
+          "grep": "\"@angular/core\"[[:space:]]*:",
+          "catalog": "angular",
+          "briefWords": [
+            "angular"
+          ],
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "vite": {
+          "label": "Vite",
+          "grep": "\"vite\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "tailwind": {
+          "label": "Tailwind CSS",
+          "grep": "\"(tailwindcss|@tailwindcss/[a-z-]+)\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "prisma": {
+          "label": "Prisma",
+          "grep": "\"(prisma|@prisma/client)\"[[:space:]]*:",
+          "catalog": "prisma",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "drizzle": {
+          "label": "Drizzle",
+          "grep": "\"drizzle-orm\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "authjs": {
+          "label": "Auth.js",
+          "grep": "\"(next-auth|@auth/core)\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "clerk": {
+          "label": "Clerk",
+          "grep": "\"@clerk/[a-z-]+\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "lucia": {
+          "label": "Lucia",
+          "grep": "\"lucia\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "vitest": {
+          "label": "Vitest",
+          "grep": "\"vitest\"[[:space:]]*:",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "playwright": {
+          "label": "Playwright",
+          "grep": "\"@playwright/test\"[[:space:]]*:",
+          "catalog": "playwright",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        }
+      },
+      "catalog": "node-api",
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "node.js",
+        "nodejs",
+        "typescript",
+        "express.js",
+        "expressjs",
+        "fastify",
+        "nestjs",
+        "next.js",
+        "nextjs",
+        "nuxt",
+        "sveltekit",
+        "vite"
+      ]
+    },
+    "go": {
+      "label": "Go",
+      "detect": {
+        "priority": 14,
+        "any": [
+          {
+            "file": "go.mod"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "golang",
+        "go.mod"
+      ]
+    },
+    "rust": {
+      "label": "Rust",
+      "detect": {
+        "priority": 16,
+        "any": [
+          {
+            "file": "Cargo.toml"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "rust",
+        "cargo.toml"
+      ]
+    },
+    "java-spring": {
+      "label": "Java/Spring Boot",
+      "detect": {
+        "priority": 18,
+        "any": [
+          {
+            "file": "pom.xml",
+            "grep": "spring-boot|org\\.springframework\\.boot"
+          },
+          {
+            "file": "build.gradle",
+            "grep": "spring-boot|org\\.springframework\\.boot"
+          },
+          {
+            "file": "build.gradle.kts",
+            "grep": "spring-boot|org\\.springframework\\.boot"
+          }
+        ],
+        "contradicts": [
+          "java"
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "spring boot",
+        "spring-boot",
+        "springboot"
+      ]
+    },
+    "java": {
+      "label": "Java",
+      "detect": {
+        "priority": 19,
+        "any": [
+          {
+            "file": "pom.xml"
+          },
+          {
+            "file": "build.gradle*",
+            "grep": "id[[:space:]]*\\(?[[:space:]]*[\"'](java|java-library|application)[\"']|apply[[:space:]]+plugin:[[:space:]]*[\"'](java|java-library|application)[\"']|^[[:space:]]*(java|application|`java-library`)[[:space:]]*$"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "java",
+        "maven",
+        "jakarta ee"
+      ]
+    },
+    "kotlin-android": {
+      "label": "Kotlin/Android",
+      "detectFrom": [
+        "kmp",
+        "android"
+      ],
+      "detect": {
+        "priority": 20,
+        "contradicts": [
+          "java",
+          "kotlin-server"
+        ]
+      },
+      "catalog": "android-compose",
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "jetpack compose",
+        "android studio",
+        "androidx",
+        "kotlin multiplatform",
+        "compose multiplatform"
+      ]
+    },
+    "kotlin-server": {
+      "label": "Kotlin/JVM",
+      "detect": {
+        "priority": 21,
+        "any": [
+          {
+            "file": "pom.xml",
+            "grep": "ktor-server|io\\.ktor\\.plugin|kotlin\\([\"']jvm[\"']\\)|org\\.jetbrains\\.kotlin\\.jvm|kotlin-maven-plugin"
+          },
+          {
+            "file": "build.gradle*",
+            "grep": "ktor-server|io\\.ktor\\.plugin|kotlin\\([\"']jvm[\"']\\)|org\\.jetbrains\\.kotlin\\.jvm|kotlin-maven-plugin"
+          }
+        ],
+        "contradicts": [
+          "java"
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "ktor"
+      ]
+    },
+    "swift-ios": {
+      "label": "Swift/Apple",
+      "detectFrom": [
+        "swiftui",
+        "swiftui-macos"
+      ],
+      "detect": {
+        "priority": 22
+      },
+      "catalog": "swiftui",
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "swiftui",
+        "swift ui",
+        "swift",
+        "xcode*"
+      ]
+    },
+    "flutter-dart": {
+      "label": "Flutter/Dart",
+      "detectFrom": [
+        "flutter"
+      ],
+      "detect": {
+        "priority": 24
+      },
+      "catalog": "flutter",
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "flutter",
+        "dart"
+      ]
+    },
+    "react-native-expo": {
+      "label": "React Native/Expo",
+      "detectFrom": [
+        "expo",
+        "react-native"
+      ],
+      "detect": {
+        "priority": 26
+      },
+      "catalog": "react-native",
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "react native",
+        "react-native",
+        "expo router",
+        "expo-router",
+        "expo go",
+        "eas build"
+      ]
+    },
+    "dotnet": {
+      "label": ".NET",
+      "detect": {
+        "priority": 28,
+        "any": [
+          {
+            "file": "*.csproj"
+          },
+          {
+            "file": "*.fsproj"
+          },
+          {
+            "file": "*.vbproj"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        ".net",
+        "dotnet",
+        "asp.net",
+        "c#"
+      ],
+      "catalog": "dotnet"
+    },
+    "php-laravel": {
+      "label": "PHP/Laravel",
+      "detect": {
+        "priority": 30,
+        "any": [
+          {
+            "file": "composer.json",
+            "grep": "\"laravel/framework\"[[:space:]]*:"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "laravel"
+      ]
+    },
+    "wordpress": {
+      "label": "WordPress",
+      "detect": {
+        "priority": 31,
+        "any": [
+          {
+            "file": "wp-config.php"
+          },
+          {
+            "file": "wp-config-sample.php"
+          },
+          {
+            "file": "wp-content"
+          },
+          {
+            "file": "style.css",
+            "grep": "^[[:space:]]*Theme Name:"
+          },
+          {
+            "file": "*.php",
+            "grep": "^[[:space:]/*#]*Plugin Name:"
+          },
+          {
+            "file": "composer.json",
+            "grep": "\"(johnpbloch/wordpress[a-z-]*|roots/wordpress[a-z-]*|wpackagist-(plugin|theme)/[a-z0-9-]+)\""
+          }
+        ]
+      },
+      "catalog": "wordpress",
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "wordpress",
+        "woocommerce"
+      ]
+    },
+    "ruby-rails": {
+      "label": "Ruby on Rails",
+      "detect": {
+        "priority": 32,
+        "any": [
+          {
+            "file": "Gemfile",
+            "grep": "^[[:space:]]*gem[[:space:]]+[\"']rails[\"']"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "ruby on rails",
+        "rails app",
+        "rails api",
+        "rails uygulama*"
+      ]
+    },
+    "elixir": {
+      "label": "Elixir",
+      "detect": {
+        "priority": 33,
+        "any": [
+          {
+            "file": "mix.exs"
+          }
+        ]
+      },
+      "subs": {
+        "phoenix": {
+          "label": "Phoenix",
+          "grep": "\\{:phoenix[[:space:]]*,",
+          "briefWords": [
+            "phoenix framework",
+            "liveview"
+          ],
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "ecto": {
+          "label": "Ecto",
+          "grep": "\\{:ecto(_sql)?[[:space:]]*,",
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        }
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "elixir"
+      ]
+    },
+    "cpp": {
+      "label": "C++",
+      "detect": {
+        "priority": 34,
+        "any": [
+          {
+            "file": "*.cpp"
+          },
+          {
+            "file": "*.cc"
+          },
+          {
+            "file": "*.cxx"
+          },
+          {
+            "file": "*.hpp"
+          },
+          {
+            "file": "CMakeLists.txt",
+            "grep": "CXX|\\.(cpp|cc|cxx)([^[:alnum:]]|$)"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "c++",
+        "cpp",
+        "cmake"
+      ]
+    },
+    "electron": {
+      "label": "Electron",
+      "detect": {
+        "priority": 35,
+        "any": [
+          {
+            "file": "package.json",
+            "grep": "\"electron\"[[:space:]]*:"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "electron",
+        "electron.js"
+      ]
+    },
+    "tauri": {
+      "label": "Tauri",
+      "detect": {
+        "priority": 36,
+        "any": [
+          {
+            "file": "tauri.conf.json"
+          },
+          {
+            "file": "src-tauri/tauri.conf.json"
+          },
+          {
+            "file": "Tauri.toml"
+          },
+          {
+            "file": "package.json",
+            "grep": "\"@tauri-apps/(api|cli)\"[[:space:]]*:"
+          },
+          {
+            "file": "Cargo.toml",
+            "grep": "^tauri[[:space:]]*="
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "tauri"
+      ]
+    },
+    "vb6": {
+      "label": "Visual Basic 6",
+      "detect": {
+        "priority": 37,
+        "any": [
+          {
+            "file": "*.vbp"
+          },
+          {
+            "file": "*.vbg"
+          },
+          {
+            "file": "*.frm",
+            "grep": "Begin VB\\.(Form|MDIForm|UserControl)"
+          },
+          {
+            "file": "*.bas",
+            "grep": "^Attribute VB_Name"
+          },
+          {
+            "file": "*.cls",
+            "grep": "^Attribute VB_Name"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "vb6",
+        "visual basic 6"
+      ]
+    },
+    "legacy-encoding": {
+      "label": "Legacy code pages and line endings",
+      "detect": {
+        "priority": 38,
+        "any": [
+          {
+            "file": ".gitattributes",
+            "grep": "working-tree-encoding"
+          },
+          {
+            "file": "*.vbp"
+          },
+          {
+            "file": "*.frm",
+            "grep": "Begin VB\\.(Form|MDIForm|UserControl)"
+          },
+          {
+            "file": "*.bas",
+            "grep": "^Attribute VB_Name"
+          },
+          {
+            "file": "*.dpr"
+          },
+          {
+            "file": "*.dproj"
+          },
+          {
+            "file": "*.dfm"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "windows-1254",
+        "iso-8859-9",
+        "code page",
+        "codepage",
+        "kod sayfa*"
+      ]
+    },
+    "sql-migrations": {
+      "label": "SQL and migrations",
+      "detect": {
+        "priority": 40,
+        "any": [
+          {
+            "file": "alembic.ini"
+          },
+          {
+            "file": "prisma/schema.prisma"
+          },
+          {
+            "file": "schema.prisma"
+          },
+          {
+            "file": "drizzle.config.*"
+          },
+          {
+            "file": "knexfile.*"
+          },
+          {
+            "file": "migrations/*.sql"
+          },
+          {
+            "file": "migrations/*/*.sql"
+          },
+          {
+            "file": "db/migrate/*"
+          },
+          {
+            "file": "db/migrations/*.sql"
+          },
+          {
+            "file": "supabase/migrations/*.sql"
+          },
+          {
+            "file": "flyway.conf"
+          },
+          {
+            "file": "flyway.toml"
+          },
+          {
+            "file": "liquibase.properties"
+          },
+          {
+            "file": "src/main/resources/db/migration/*.sql"
+          },
+          {
+            "file": "src/main/resources/db/changelog/*"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "migration",
+        "migrations",
+        "alembic",
+        "prisma",
+        "drizzle",
+        "knex",
+        "flyway",
+        "liquibase",
+        "migrasyon*"
+      ]
+    },
+    "sql-server": {
+      "label": "SQL Server/T-SQL",
+      "detect": {
+        "priority": 41,
+        "any": [
+          {
+            "file": "*.sql",
+            "grep": "^[[:space:]]*GO[[:space:]]*$|sp_executesql|\\[dbo\\]\\."
+          },
+          {
+            "file": "*.sqlproj"
+          },
+          {
+            "file": "package.json",
+            "grep": "\"(mssql|tedious)\"[[:space:]]*:"
+          },
+          {
+            "file": "requirements*.txt",
+            "grep": "^(pymssql|mssql-django)([^[:alnum:]_-]|$)"
+          },
+          {
+            "file": "pyproject.toml",
+            "grep": "[\"'](pymssql|mssql-django)[[:space:]]*([][<>=!~;@\"'])|^[[:space:]]*[\"']?(pymssql|mssql-django)[\"']?[[:space:]]*="
+          },
+          {
+            "file": "*.csproj",
+            "grep": "(Microsoft|System)\\.Data\\.SqlClient|EntityFrameworkCore\\.SqlServer"
+          },
+          {
+            "file": "pom.xml",
+            "grep": "mssql-jdbc"
+          },
+          {
+            "file": "build.gradle*",
+            "grep": "mssql-jdbc"
+          },
+          {
+            "file": "go.mod",
+            "grep": "github\\.com/(microsoft|denisenkom)/go-mssqldb"
+          },
+          {
+            "file": "*compose*.yml",
+            "grep": "image:[[:space:]]*[\"']?mcr\\.microsoft\\.com/mssql"
+          },
+          {
+            "file": "*compose*.yaml",
+            "grep": "image:[[:space:]]*[\"']?mcr\\.microsoft\\.com/mssql"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "sql server",
+        "t-sql",
+        "tsql",
+        "mssql"
+      ]
+    },
+    "supabase": {
+      "label": "Supabase",
+      "detect": {
+        "priority": 42,
+        "any": [
+          {
+            "file": "supabase/config.toml"
+          },
+          {
+            "file": "package.json",
+            "grep": "\"@supabase/"
+          },
+          {
+            "file": "pubspec.yaml",
+            "grep": "supabase_flutter|^[[:space:]]+supabase:"
+          },
+          {
+            "file": "pyproject.toml",
+            "grep": "[\"'](supabase)[[:space:]]*([][<>=!~;@\"'])|^[[:space:]]*[\"']?(supabase)[\"']?[[:space:]]*="
+          },
+          {
+            "file": "requirements*.txt",
+            "grep": "^supabase([^[:alnum:]_-]|$)"
+          }
+        ]
+      },
+      "catalog": "supabase",
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "supabase"
+      ]
+    },
+    "firebase": {
+      "label": "Firebase",
+      "detect": {
+        "priority": 44,
+        "any": [
+          {
+            "file": "firebase.json"
+          },
+          {
+            "file": ".firebaserc"
+          },
+          {
+            "file": "package.json",
+            "grep": "\"firebase(-admin|-functions)?\"[[:space:]]*:"
+          },
+          {
+            "file": "pubspec.yaml",
+            "grep": "^[[:space:]]+firebase_core:"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "firebase",
+        "firestore"
+      ]
+    },
+    "mysql": {
+      "label": "MySQL/MariaDB",
+      "detect": {
+        "priority": 45,
+        "any": [
+          {
+            "file": "package.json",
+            "grep": "\"(mysql|mysql2|mariadb)\"[[:space:]]*:"
+          },
+          {
+            "file": "requirements*.txt",
+            "grep": "^([Pp]y[Mm]y[Ss][Qq][Ll]|mysqlclient|mysql-connector-python|aiomysql|asyncmy)([^[:alnum:]_-]|$)"
+          },
+          {
+            "file": "pyproject.toml",
+            "grep": "[\"']([Pp]y[Mm]y[Ss][Qq][Ll]|mysqlclient|mysql-connector-python|aiomysql|asyncmy)[[:space:]]*([][<>=!~;@\"'])|^[[:space:]]*[\"']?([Pp]y[Mm]y[Ss][Qq][Ll]|mysqlclient|mysql-connector-python|aiomysql|asyncmy)[\"']?[[:space:]]*="
+          },
+          {
+            "file": "go.mod",
+            "grep": "github\\.com/go-sql-driver/mysql"
+          },
+          {
+            "file": "pom.xml",
+            "grep": "mysql-connector|com\\.mysql|mariadb-java-client"
+          },
+          {
+            "file": "build.gradle*",
+            "grep": "mysql-connector|com\\.mysql|mariadb-java-client"
+          },
+          {
+            "file": "Gemfile",
+            "grep": "gem[[:space:]]+[\"'](mysql2|trilogy)[\"']"
+          },
+          {
+            "file": "*.csproj",
+            "grep": "MySql\\.Data|MySqlConnector|Pomelo\\.EntityFrameworkCore\\.MySql"
+          },
+          {
+            "file": "schema.prisma",
+            "grep": "provider[[:space:]]*=[[:space:]]*\"mysql\""
+          },
+          {
+            "file": "*compose*.yml",
+            "grep": "image:[[:space:]]*[\"']?([a-z0-9._-]+/)*(mysql|mariadb)([:@\"'[:space:]]|$)"
+          },
+          {
+            "file": "*compose*.yaml",
+            "grep": "image:[[:space:]]*[\"']?([a-z0-9._-]+/)*(mysql|mariadb)([:@\"'[:space:]]|$)"
+          },
+          {
+            "file": "*.sql",
+            "grep": "[Ee][Nn][Gg][Ii][Nn][Ee][[:space:]]*=[[:space:]]*([Ii]nno[Dd][Bb]|MyISAM)"
+          },
+          {
+            "file": "my.cnf"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "mysql",
+        "mariadb"
+      ]
+    },
+    "mongodb": {
+      "label": "MongoDB",
+      "detect": {
+        "priority": 46,
+        "any": [
+          {
+            "file": "package.json",
+            "grep": "\"(mongodb|mongoose)\"[[:space:]]*:"
+          },
+          {
+            "file": "requirements*.txt",
+            "grep": "^(pymongo|motor|mongoengine|beanie)([^[:alnum:]_-]|$)"
+          },
+          {
+            "file": "pyproject.toml",
+            "grep": "[\"'](pymongo|mongoengine|beanie)[[:space:]]*([][<>=!~;@\"'])|^[[:space:]]*[\"']?(pymongo|mongoengine|beanie)[\"']?[[:space:]]*="
+          },
+          {
+            "file": "go.mod",
+            "grep": "go\\.mongodb\\.org/mongo-driver"
+          },
+          {
+            "file": "pom.xml",
+            "grep": "org\\.mongodb|spring-boot-starter-data-mongodb"
+          },
+          {
+            "file": "build.gradle*",
+            "grep": "org\\.mongodb|spring-boot-starter-data-mongodb"
+          },
+          {
+            "file": "Gemfile",
+            "grep": "gem[[:space:]]+[\"'](mongoid|mongo)[\"']"
+          },
+          {
+            "file": "composer.json",
+            "grep": "\"mongodb/mongodb\""
+          },
+          {
+            "file": "*.csproj",
+            "grep": "MongoDB\\.Driver"
+          },
+          {
+            "file": "Cargo.toml",
+            "grep": "^mongodb[[:space:]]*="
+          },
+          {
+            "file": "schema.prisma",
+            "grep": "provider[[:space:]]*=[[:space:]]*\"mongodb\""
+          },
+          {
+            "file": "*compose*.yml",
+            "grep": "image:[[:space:]]*[\"']?([a-z0-9._-]+/)*(mongo|mongodb-community-server)([:@\"'[:space:]]|$)"
+          },
+          {
+            "file": "*compose*.yaml",
+            "grep": "image:[[:space:]]*[\"']?([a-z0-9._-]+/)*(mongo|mongodb-community-server)([:@\"'[:space:]]|$)"
+          },
+          {
+            "file": "mongod.conf"
+          }
+        ]
+      },
+      "catalog": "mongodb",
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "mongodb",
+        "mongoose"
+      ]
+    },
+    "redis": {
+      "label": "Redis",
+      "detect": {
+        "priority": 47,
+        "any": [
+          {
+            "file": "package.json",
+            "grep": "\"(redis|ioredis|bullmq|bull|@redis/client)\"[[:space:]]*:"
+          },
+          {
+            "file": "requirements*.txt",
+            "grep": "^(redis)([^[:alnum:]_-]|$)"
+          },
+          {
+            "file": "pyproject.toml",
+            "grep": "[\"'](redis)[[:space:]]*([][<>=!~;@\"'])|^[[:space:]]*[\"']?(redis)[\"']?[[:space:]]*="
+          },
+          {
+            "file": "go.mod",
+            "grep": "github\\.com/(redis/go-redis|go-redis/redis|gomodule/redigo)"
+          },
+          {
+            "file": "pom.xml",
+            "grep": "jedis|lettuce-core|spring-boot-starter-data-redis"
+          },
+          {
+            "file": "build.gradle*",
+            "grep": "jedis|lettuce-core|spring-boot-starter-data-redis"
+          },
+          {
+            "file": "Gemfile",
+            "grep": "gem[[:space:]]+[\"'](redis|sidekiq|redis-rails)[\"']"
+          },
+          {
+            "file": "composer.json",
+            "grep": "\"predis/predis\""
+          },
+          {
+            "file": "*.csproj",
+            "grep": "StackExchange\\.Redis"
+          },
+          {
+            "file": "Cargo.toml",
+            "grep": "^redis[[:space:]]*="
+          },
+          {
+            "file": "*compose*.yml",
+            "grep": "image:[[:space:]]*[\"']?([a-z0-9._-]+/)*(redis|valkey|redis-stack|redis-stack-server)([:@\"'[:space:]]|$)"
+          },
+          {
+            "file": "*compose*.yaml",
+            "grep": "image:[[:space:]]*[\"']?([a-z0-9._-]+/)*(redis|valkey|redis-stack|redis-stack-server)([:@\"'[:space:]]|$)"
+          },
+          {
+            "file": "redis.conf"
+          }
+        ]
+      },
+      "catalog": "redis",
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "redis",
+        "valkey"
+      ]
+    },
+    "money": {
+      "label": "Money and amounts",
+      "detect": {
+        "priority": 50,
+        "any": [
+          {
+            "file": "package.json",
+            "grep": "\"(stripe|@stripe/[a-z-]+|iyzipay|decimal\\.js|bignumber\\.js|big\\.js|dinero\\.js|currency\\.js|braintree|@paypal/[a-z-]+|@adyen/[a-z-]+)\"[[:space:]]*:"
+          },
+          {
+            "file": "pyproject.toml",
+            "grep": "[\"'](stripe|iyzipay|py-moneyed|django-money|braintree)[[:space:]]*([][<>=!~;@\"'])|^[[:space:]]*[\"']?(stripe|iyzipay|py-moneyed|django-money|braintree)[\"']?[[:space:]]*="
+          },
+          {
+            "file": "requirements*.txt",
+            "grep": "^(stripe|iyzipay|py-moneyed|django-money|braintree)([^[:alnum:]_-]|$)"
+          },
+          {
+            "file": "composer.json",
+            "grep": "\"(stripe/stripe-php|iyzico/iyzipay-php|moneyphp/money|brick/money)\""
+          },
+          {
+            "file": "Gemfile",
+            "grep": "gem[[:space:]]+[\"'](stripe|money|money-rails|iyzipay)[\"']"
+          },
+          {
+            "file": "go.mod",
+            "grep": "github\\.com/(stripe/stripe-go|shopspring/decimal)"
+          },
+          {
+            "file": "Cargo.toml",
+            "grep": "^(rust_decimal|stripe-rust|async-stripe)[[:space:]]*="
+          },
+          {
+            "file": "pubspec.yaml",
+            "grep": "^[[:space:]]+(decimal|money2|flutter_stripe|iyzico[a-z_]*):"
+          }
+        ]
+      },
+      "sourceScan": {
+        "names": [
+          "*.py",
+          "*.ts",
+          "*.tsx",
+          "*.js",
+          "*.go",
+          "*.rs",
+          "*.java",
+          "*.kt",
+          "*.swift",
+          "*.dart",
+          "*.php",
+          "*.rb",
+          "*.cs",
+          "*.sql"
+        ],
+        "grep": "(^|[^[:alnum:]_])([Ll]edger|BigDecimal|[Bb]ig[Nn]umber|[Dd]oviz[A-Za-z_]*|[Kk]uyum[A-Za-z_]*|[Aa]ltin[Ff]iyat[A-Za-z_]*|[Pp]aytr|[Ii]yzi[A-Za-z_]*)([^[:alnum:]_]|$)|from decimal import|import decimal([^[:alnum:]_]|$)",
+        "depth": 4,
+        "maxFiles": 300
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "payment*",
+        "invoice*",
+        "ledger",
+        "currency",
+        "currencies",
+        "stripe",
+        "iyzico",
+        "iyzipay",
+        "paytr",
+        "ödeme*",
+        "fatura*",
+        "döviz*",
+        "kuyum*",
+        "altın fiyat*",
+        "para birim*"
+      ]
+    },
+    "docker": {
+      "label": "Docker",
+      "detect": {
+        "priority": 70,
+        "any": [
+          {
+            "file": "Dockerfile"
+          },
+          {
+            "file": "Dockerfile.*"
+          },
+          {
+            "file": "*.Dockerfile"
+          },
+          {
+            "file": "compose.yaml"
+          },
+          {
+            "file": "compose.yml"
+          },
+          {
+            "file": "docker-compose.yml"
+          },
+          {
+            "file": "docker-compose.yaml"
+          },
+          {
+            "file": "docker-compose.*.yml"
+          },
+          {
+            "file": "docker-compose.*.yaml"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "docker",
+        "dockerfile",
+        "docker-compose",
+        "docker compose"
+      ]
+    },
+    "kubernetes": {
+      "label": "Kubernetes",
+      "detect": {
+        "priority": 71,
+        "any": [
+          {
+            "file": "Chart.yaml"
+          },
+          {
+            "file": "charts/*/Chart.yaml"
+          },
+          {
+            "file": "helmfile.yaml"
+          },
+          {
+            "file": "kustomization.yaml"
+          },
+          {
+            "file": "kustomization.yml"
+          },
+          {
+            "file": "*.y*ml",
+            "grep": "^apiVersion:[[:space:]]*[\"']?(v1|apps/v1|batch/v1|networking\\.k8s\\.io/v1|rbac\\.authorization\\.k8s\\.io/v1|policy/v1|autoscaling/v2)[\"']?[[:space:]]*$"
+          }
+        ]
+      },
+      "subs": {
+        "helm": {
+          "label": "Helm",
+          "any": [
+            {
+              "file": "Chart.yaml"
+            },
+            {
+              "file": "charts/*/Chart.yaml"
+            },
+            {
+              "file": "helmfile.yaml"
+            }
+          ],
+          "briefWords": [
+            "helm chart*"
+          ]
+        }
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "kubernetes",
+        "k8s",
+        "kubectl"
+      ]
+    },
+    "terraform": {
+      "label": "Terraform",
+      "detect": {
+        "priority": 72,
+        "any": [
+          {
+            "file": "*.tf"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "terraform",
+        "opentofu"
+      ],
+      "catalog": "terraform"
+    },
+    "aws": {
+      "label": "AWS",
+      "detect": {
+        "priority": 74,
+        "any": [
+          {
+            "file": "cdk.json"
+          },
+          {
+            "file": "samconfig.toml"
+          },
+          {
+            "file": "template.y*ml",
+            "grep": "AWSTemplateFormatVersion|AWS::Serverless"
+          },
+          {
+            "file": "serverless.y*ml",
+            "grep": "^[[:space:]]+name:[[:space:]]*aws"
+          },
+          {
+            "file": "package.json",
+            "grep": "\"(@aws-sdk/[a-z0-9-]+|aws-sdk|aws-cdk-lib)\"[[:space:]]*:"
+          },
+          {
+            "file": "requirements*.txt",
+            "grep": "^(boto3|aioboto3|aws-cdk-lib)([^[:alnum:]_-]|$)"
+          },
+          {
+            "file": "pyproject.toml",
+            "grep": "[\"'](boto3|aioboto3|aws-cdk-lib)[[:space:]]*([][<>=!~;@\"'])|^[[:space:]]*[\"']?(boto3|aioboto3|aws-cdk-lib)[\"']?[[:space:]]*="
+          },
+          {
+            "file": "go.mod",
+            "grep": "github\\.com/aws/aws-sdk-go"
+          },
+          {
+            "file": "*.tf",
+            "grep": "provider[[:space:]]+\"aws\"|\"hashicorp/aws\""
+          },
+          {
+            "file": "pom.xml",
+            "grep": "software\\.amazon\\.awssdk|com\\.amazonaws"
+          },
+          {
+            "file": "build.gradle*",
+            "grep": "software\\.amazon\\.awssdk|com\\.amazonaws"
+          },
+          {
+            "file": "*.csproj",
+            "grep": "AWSSDK\\."
+          },
+          {
+            "file": "Gemfile",
+            "grep": "gem[[:space:]]+[\"']aws-sdk"
+          },
+          {
+            "file": "composer.json",
+            "grep": "\"aws/aws-sdk-php\""
+          },
+          {
+            "file": "Cargo.toml",
+            "grep": "^aws-(sdk-[a-z0-9-]+|config)[[:space:]]*="
+          }
+        ]
+      },
+      "catalog": "aws",
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "aws",
+        "amazon web services",
+        "cloudformation",
+        "aws cdk"
+      ]
+    },
+    "nginx": {
+      "label": "nginx",
+      "detect": {
+        "priority": 76,
+        "any": [
+          {
+            "file": "nginx.conf"
+          },
+          {
+            "file": "conf.d/*.conf",
+            "grep": "^[[:space:]]*(server_name|proxy_pass|fastcgi_pass)[[:space:]][^;]*;"
+          },
+          {
+            "file": "Dockerfile*",
+            "grep": "^FROM[[:space:]]+([a-z0-9._-]+/)*nginx([:@[:space:]]|$)"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "nginx"
+      ]
+    },
+    "github-actions": {
+      "label": "GitHub Actions",
+      "detect": {
+        "priority": 80,
+        "any": [
+          {
+            "file": ".github/workflows/*.yml"
+          },
+          {
+            "file": ".github/workflows/*.yaml"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "github actions",
+        "github action",
+        "workflow yaml"
+      ]
+    },
+    "gitlab-ci": {
+      "label": "GitLab CI",
+      "detect": {
+        "priority": 81,
+        "any": [
+          {
+            "file": ".gitlab-ci.yml"
+          }
+        ]
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": [
+        "gitlab ci",
+        "gitlab-ci",
+        "gitlab pipeline*"
+      ]
+    },
+    "monorepo": {
+      "label": "Monorepo",
+      "detect": {
+        "priority": 84,
+        "any": [
+          {
+            "file": "nx.json"
+          },
+          {
+            "file": "turbo.json"
+          }
+        ]
+      },
+      "subs": {
+        "nx": {
+          "label": "Nx",
+          "any": [
+            {
+              "file": "nx.json"
+            }
+          ],
+          "briefWords": [
+            "nx workspace",
+            "nx monorepo"
+          ],
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        },
+        "turbo": {
+          "label": "Turborepo",
+          "any": [
+            {
+              "file": "turbo.json"
+            }
+          ],
+          "briefWords": [
+            "turborepo"
+          ],
+          "notes": {
+            "all": "",
+            "write": [],
+            "review": [],
+            "security": []
+          }
+        }
+      },
+      "notes": {
+        "all": "",
+        "write": [],
+        "review": [],
+        "security": []
+      },
+      "briefWords": []
+    }
+  }
+}

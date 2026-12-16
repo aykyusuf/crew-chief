@@ -68,6 +68,23 @@ def suite():
         old_routine = "<!-- crew-chief:handoff:start -->\n## Session end\n1. x\n<!-- crew-chief:handoff:end -->\n"
         ro = repo("routine-old", [("CLAUDE.md", old_routine), ("STATUS.md", "# s\n")])
         out = run(ro, data=os.path.join(SCRATCH, "rdata1"))
+        # 2026-12-01: tier steering. Research to researcher, reading to deep-reader; general-purpose only with a reason.
+        pol = out[out.find("<crew-chief-policy>"):out.find("</crew-chief-policy>") + len("</crew-chief-policy>")]
+        check("policy: the block is whole (ends with the closing tag after the routing line)", pol.endswith("</crew-chief-policy>") and "load the crew-chief:crew-routing skill first." in pol, pol[-300:])
+        check("policy: web research goes to researcher, reading or counting to deep-reader, lookups to scanner",
+              "web research with sources goes to crew-chief:researcher, reading or counting across several files to crew-chief:deep-reader, lookups and log filtering to crew-chief:scanner" in pol, pol)
+        check("policy: general-purpose only when no tier fits, with a reason; the skill exception keeps 'pass model explicitly'",
+              "Use general-purpose only when no tier fits, and say why in one sentence" in pol and "skill-heavy" not in pol
+              and "the fitting tier is one of those three may you use general-purpose instead" in pol and "pass model explicitly" in pol, pol)
+        check("policy: the researcher line names the converter for a project .md file", "scripts/research-export.mjs <result.json> <out.md>" in pol and "also outside /crew-research" in pol, pol)
+        # 2026-12-02: read-only agents write only into the reports folder, whatever path the brief names; the line sits
+        # inside the block, before the routing line that closes it (a dropped trailing backslash would cut the block off).
+        ro_line = ("- Read-only agents (researcher, critic, verifier, ...) write their result only into the crew-chief reports folder, "
+                   "whatever output path the brief names; plan for that and copy or convert the file yourself "
+                   "(research-export.mjs turns a researcher result into Markdown).")
+        check("policy: read-only agents write only into the reports folder; the line is inside the whole block",
+              ro_line in pol and pol.index(ro_line) < pol.index("load the crew-chief:crew-routing skill first.")
+              and pol.endswith("</crew-chief-policy>"), pol[-600:])
         check("weekly check: an old routine is named with the missing step", "older than the plugin's template" in out and "edit only after a yes" in out, out)
         rn = repo("routine-new", [("CLAUDE.md", old_routine.replace("1. x", "1. x\n4. Repeated mistake: ...")), ("STATUS.md", "# s\n")])
         check("weekly check: a current routine is not named", "older than the plugin's template" not in run(rn, data=os.path.join(SCRATCH, "rdata2")))
@@ -90,6 +107,10 @@ def suite():
               "crew-chief:ui-designer (opus/high): read-only design spec" in out and ".crew-chief/design/<slug>.md" in out and "Pass model and effort on every UI call" in out, out[:300])
         check("tier list names ui-scout (sonnet/medium, refs folder, not with ui-tester on one browser)",
               "crew-chief:ui-scout (sonnet/medium): design reference scout" in out and ".crew-chief/refs/" in out and "Never run it and ui-tester on the same browser at the same time" in out, out[:300])
+        check("tier list names browser-researcher (sonnet/medium, unreachable pages, URLs and question in the brief, one at a time, reports back)",
+              "crew-chief:browser-researcher (sonnet/medium, read-only): web research in a real browser" in out and "listed under `unreachable`" in out
+              and "Give it the URLs and the question in the brief" in out and "it reports back to you" in out and "One at a time" in out, out[:300])
+        check("the tier rule sends unreachable pages on to browser-researcher", "pages the researcher lists under `unreachable` then go to crew-chief:browser-researcher" in out, out[:300])
         check("policy says no Fable subagent unless the user asked", "Never start a subagent on a Fable model unless the user asked for Fable" in out, out[:300])
         check("offer names what changes and cites the source",
               "STATUS.md" in out and "tasks.json" in out and "PROGRESS.md" in out and "Nothing is committed" in out
@@ -276,6 +297,8 @@ def suite():
         check("size facts: PROGRESS.md entries older than 60 days (only the old ones counted)",
               "PROGRESS.md has 2 entries older than 60 days" in out, out[-700:])
         check("size facts point to /crew-tidy and /crew-tidy archive", "/crew-tidy" in out and "/crew-tidy archive" in out)
+        check("the STATUS.md size fact names /crew-tidy archive",
+              any("STATUS.md is" in l and "/crew-tidy archive" in l for l in out.splitlines()), out[-700:])
         calm = repo("check-calm", [("STATUS.md", "x" * 5000), ("tasks.json", "{}"), ("CLAUDE.md", "l\n" * 200),
                                    ("PROGRESS.md", f"{new_day}: recent\n")])
         out = run(calm, data=data_c)

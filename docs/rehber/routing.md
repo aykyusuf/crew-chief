@@ -22,7 +22,7 @@ Crew Chief'in bir işi kimin yapacağına (ana oturum ya da seviyeli bir alt aja
 - `verifier` (Sonnet/high): `done_when` koşulunu ya da bir iddiayı kontrol eder ve çürütmeye çalışır.
 - `critic` (Opus/medium): görsel ve kalite sonuçları için sıkı bir rubrikle not verir.
 - `reviewer` (Opus/medium): bağımsız inceleme.
-- `researcher` (Sonnet/medium, web erişimli) ve `security-reviewer` (Opus/medium): bkz. [Araştırma: `/crew-chief:crew-research`](research.md) ve [Güvenlik incelemesi](security.md#güvenlik-incelemesi).
+- `researcher` (Sonnet/medium, web erişimli), `browser-researcher` (Sonnet/medium; araştırmacının `unreachable` altında listelediği, WebFetch'in açamadığı sayfaları kendi Claude in Chrome sekmesinde okur; aynı anda tek) ve `security-reviewer` (Opus/medium): bkz. [Araştırma: `/crew-chief:crew-research`](research.md) ve [Güvenlik incelemesi](security.md#güvenlik-incelemesi).
 
 ## Ne getirir
 
@@ -53,6 +53,11 @@ Crew Chief'in bir işi kimin yapacağına (ana oturum ya da seviyeli bir alt aja
 | `/crew-chief:crew-mode auto\|solo\|delegate\|status` | Modu değiştirir ya da gösterir |
 
 Bir seviyenin modelini ya da eforunu değiştirmek için projende aynı adla `.claude/agents/<ad>.md` dosyası aç. Proje ajanı plugin ajanının önüne geçer ve güncellemeler onu ezmez.
+
+**Repoya yazılacak plan ya da rapor** (örneğin `docs/PLAN-X.md`; iş hem kod hem web okumayı gerektiriyorsa):
+- Bir `deep-reader` (Sonnet medium) kullan ve tam planı crew-chief rapor klasörüne yazdır.
+- Ana oturum sonra tek `cp <reports>/PLAN-X.md docs/PLAN-X.md` ile kopyalar, okumadan.
+- Yeni bir seviye ya da geniş yazma izni gerekmez: ajanların yazmasının rapor klasörüyle sınırlı olması bilerek konmuş bir güven sınırıdır.
 
 ## Yönlendirme nasıl karar verir
 

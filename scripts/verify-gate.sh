@@ -72,7 +72,9 @@ case "$seen" in ''|*[!0-9]*) seen=0 ;; esac
 [ "$seen" -gt "$last" ] && exit 0
 
 note="crew-chief verification gate: no test, build or check has run in this session since the last commit. Run the project's check now if there is one; then add a line to the commit message saying what verified it, e.g. \"Verified: npm test (42 passed)\" or \"Verified: not run (docs only)\"."
+[ -f "$(dirname "$0")/gate-log.sh" ] && . "$(dirname "$0")/gate-log.sh" || gate_log() { :; }
 if [ "$mode" = observe ]; then
+  gate_log verify-gate noted observe "$sid"
   jq -nc --arg t "$note" '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $t}}'
   exit 0
 fi
@@ -82,8 +84,11 @@ mkdir -p "$dir" 2>/dev/null
 n=$(cat "$count_file" 2>/dev/null)
 case "$n" in ''|*[!0-9]*) n=0 ;; esac
 if [ "$n" -ge 2 ]; then
+  # Only the commit right after the second hold is the retry that passed; later ones are not logged (the count moves to 3).
+  [ "$n" -eq 2 ] && { printf '3\n' > "$count_file" 2>/dev/null; gate_log verify-gate passed-retry enforce "$sid"; }
   exit 0
 fi
 printf '%s\n' $((n + 1)) > "$count_file" 2>/dev/null
 echo "$note (enforce mode: held $((n + 1)) of 2; after two holds in this session the commit passes)" >&2
+gate_log verify-gate held enforce "$sid"
 exit 2

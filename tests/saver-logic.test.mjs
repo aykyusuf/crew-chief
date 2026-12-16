@@ -269,6 +269,14 @@ test('ui-scout is a Sonnet agent: untouched by the plain saver, effort capped at
   assert.deepEqual(ultraAgentCall({ subagent_type: 'crew-chief:ui-scout', effort: 'xhigh' }), { rewrite: { effort: 'high' }, ask: false, tier: 'sonnet' })
 })
 
+test('browser-researcher is a Sonnet agent for the saver (bare and prefixed), not the main session\'s tier', () => {
+  for (const type of ['crew-chief:browser-researcher', 'browser-researcher']) {
+    assert.equal(ultraAgentCall({ subagent_type: type }, false, 'claude-opus-5-5'), undefined, type)
+    assert.equal(ultraAgentCall({ subagent_type: type, effort: 'medium' }, false, 'claude-opus-5-5'), undefined, type)
+    assert.deepEqual(ultraAgentCall({ subagent_type: type, effort: 'xhigh' }, false, 'claude-opus-5-5'), { rewrite: { effort: 'high' }, ask: false, tier: 'sonnet' }, type)
+  }
+})
+
 test('researcher is a Sonnet agent for the saver: effort above high is capped, a heavy model is moved to Sonnet', () => {
   assert.deepEqual(ultraAgentCall({ subagent_type: 'crew-chief:researcher', effort: 'xhigh' }, false), { rewrite: { effort: 'high' }, ask: false, tier: 'sonnet' })
   assert.equal(ultraAgentCall({ subagent_type: 'crew-chief:researcher' }, false), undefined)

@@ -6,7 +6,13 @@
     "shape": "{profile, motion 0-10, perfBudget, notes, refs[], pages?}: the top level is the project's default profile",
     "pages": "optional object: keys are file paths or route globs (\"index.html\", \"src/pages/menu/**\"), values override profile, motion, perfBudget and notes for the files they match; everything a page does not override stays the default",
     "rule": "A new page or screen gets no profile question: it uses the default unless a page entry matches it. When the main session briefs an agent it applies the matching page entry and names the effective profile (profile, motion, perfBudget) for that page in the brief; an agent working on a file applies the entry whose key matches the file and says which one it used.",
-    "noCommentary": "When asking for the profile, use the profiles' labels (profiles.<id>.label, en or tr: the user's language) as the three option labels, in the order immersive, lively, calm, and list them neutrally: no recommended option based on project size, no warning that a profile is too heavy or too light. The user picks; Claude follows the pick."
+    "noCommentary": "When asking for the profile, use the profiles' labels (profiles.<id>.label, en or tr: the user's language) as the three option labels and their cost lines (profiles.<id>.cost) as the option descriptions, in the order immersive, lively, calm, and list them neutrally: one factual cost line each, worded alike, no recommended option based on project size, no warning that a profile is too heavy or too light. The user picks; Claude follows the pick."
+  },
+  "questions": {
+    "_comment": "The one source of the questions the main session asks before UI work (user decision 2026-11-27). scripts/ui-lib.sh ui_ask_text fills {profiles} (the profile labels and cost lines) and {refs} (reference.choices) and prints intake + profile; skill-hint.sh (the UI hint) and ui-brief-check.sh print that text, ui-write-check.sh prints short ({file} = profileFile). Keep it plain: no recommended profile, no warning that one is too heavy.",
+    "intake": "Big UI job only (a new site, a redesign, 3+ screens; never one component or a fix): first a short intake in plain words, AskUserQuestion, at most 4 questions per call, each with a \"you decide\" option: who it is for and the one main action; tone or mood; content (real copy and images, or placeholders); existing brand, assets or design system; the devices that matter. Skip what BRIEF.md, DESIGN.md, the README, the profile file or the user's message already answers; answers go to the profile's notes and the brief.",
+    "profile": "Profile question, ONE AskUserQuestion with (a) the look: these options in the user's language (label / cost line as the option's description), no recommended marker: {profiles}; (b) motion 0-10, a ceiling; (c) reference: {refs} (find = brief crew-chief:ui-scout sonnet/medium, then show its candidates in one AskUserQuestion, its #1 if the user does not answer; picks go to refs[]).",
+    "short": "ask the user in the UI hint's way (a big job first gets a short intake), the look (calm, lively or immersive, each with its cost line, no recommended option), motion 0-10 as a ceiling and a reference image (send, find or none), and write {file}."
   },
   "base": [
     "crew-chief:frontend-design",
@@ -18,10 +24,381 @@
       "crew-chief:design-taste-frontend"
     ]
   },
+  "platforms": {
+    "_comment": "The platform registry (scripts/ui-lib.sh ui_platform, scripts/subagent-start.sh, scripts/ui-brief-check.sh). An entry is an object with a string label; add or change one in ~/.claude/crew-chief-ui.json under platforms.<id> (id: letters, digits, . _ -), and an entry that is not an object is ignored. kind: web (the web texts: polishChecklist, selfCheck with ui-shot.mjs, motionBands) or native (the default: the mobile section below plus the entry's polish, check, reduceMotion and motion; missing ones come from mobile-generic). extends: another entry merged under this one (capacitor = web). detect: priority (lower is checked first and wins a brief tie), any (a list of {file, grep?}: a file or glob relative to the folder, no / at the start and no ..; grep is a POSIX extended regex on its first 256 KB; one hit is enough), source (also required when set: {name, grep, depth, max}: one of the first max files with that name, depth levels down, hidden, build and dependency folders skipped, has grep), contradicts (ids dropped when this one is found in the same folder). Skills: only base is preloaded; catalog = the data/skill-catalog.json category whose prefer skills are named when installed, skills.load = more names to load when installed, skills.recommend (else the catalog's recommend) = the one line shown when none is installed (never installed by the plugin). motion = the line that replaces the web motion skills. web names the profile's skills, plus byProfile and the briefTriggered skills; designerOnly skills are named to ui-designer only; redesign skills are also named when the brief is a redesign (the catalog's ui-redesign words). overrideWords (web): brief words that pick web even where a native marker at the same level would drop it (a root package.json listing react-native). mobile-generic is picked by its brief words only in a folder with no platform markers at all. Sources of the native figures: docs/guide/ui.md (Platforms) and the research report research-mobile-ui (2026-11-26).",
+    "expo": {
+      "label": "React Native (Expo)",
+      "kind": "native",
+      "detect": {
+        "priority": 10,
+        "any": [
+          {"file": "package.json", "grep": "\"expo\"[[:space:]]*:"},
+          {"file": "app.json", "grep": "\"expo\"[[:space:]]*:"},
+          {"file": "app.config.js", "grep": "(^|[^[:alnum:]_])expo([^[:alnum:]_]|$)|ExpoConfig"},
+          {"file": "app.config.ts", "grep": "(^|[^[:alnum:]_])expo([^[:alnum:]_]|$)|ExpoConfig"}
+        ],
+        "contradicts": ["react-native", "web"]
+      },
+      "catalog": "react-native",
+      "skills": {
+        "recommend": [
+          {"name": "expo/skills (Expo's own skills: expo-native-ui, expo-animation, expo-router, expo-design-system)", "source": "expo/skills (MIT)", "install": "npx skills@latest add expo/skills --skill '*' -g -a claude-code -y"},
+          {"name": "react-native-best-practices", "source": "callstackincubator/agent-skills (MIT)", "install": "npx skills@latest add callstackincubator/agent-skills --skill react-native-best-practices -g -a claude-code -y"}
+        ]
+      },
+      "polish": [
+        "touch targets are at least 48x48 dp on Android (Material) and 44x44 pt on iOS (Apple HIG), with at least 8 dp between them",
+        "on Android, edge-to-edge is enforced once the app targets SDK 35 or later: handle the window insets so the system bars never cover content"
+      ],
+      "reduceMotion": "read AccessibilityInfo.isReduceMotionEnabled() and listen to its reduceMotionChanged event; when it is on, skip or shorten the animation",
+      "motion": "Motion: no web animation skills here. Build motion with React Native's own animation APIs (Animated, LayoutAnimation) or the animation library the project already uses (add none yourself) at the profile's motion band.",
+      "check": [
+        "when maestro is installed and a simulator or emulator runs the app, a Maestro flow that opens the changed screen and runs `takeScreenshot: .crew-chief/check/<name>` (keep the flow file under .crew-chief/check/ too)",
+        "otherwise, with a booted iOS simulator (`xcrun simctl list devices booted` lists one): `xcrun simctl io <udid> screenshot .crew-chief/check/<name>.png`; with an Android emulator (`adb devices` lists an emulator-* serial): `adb -s <serial> exec-out screencap -p > .crew-chief/check/<name>.png`; the app must be running on it with the changed screen open"
+      ]
+    },
+    "react-native": {
+      "label": "React Native",
+      "kind": "native",
+      "detect": {
+        "priority": 20,
+        "any": [
+          {"file": "package.json", "grep": "\"react-native\"[[:space:]]*:"}
+        ],
+        "contradicts": ["web"]
+      },
+      "catalog": "react-native",
+      "skills": {
+        "recommend": [
+          {"name": "react-native-best-practices", "source": "callstackincubator/agent-skills (MIT)", "install": "npx skills@latest add callstackincubator/agent-skills --skill react-native-best-practices -g -a claude-code -y"}
+        ]
+      },
+      "polish": [
+        "touch targets are at least 48x48 dp on Android (Material) and 44x44 pt on iOS (Apple HIG), with at least 8 dp between them",
+        "on Android, edge-to-edge is enforced once the app targets SDK 35 or later: handle the window insets so the system bars never cover content"
+      ],
+      "reduceMotion": "read AccessibilityInfo.isReduceMotionEnabled() and listen to its reduceMotionChanged event; when it is on, skip or shorten the animation",
+      "motion": "Motion: no web animation skills here. Build motion with React Native's own animation APIs (Animated, LayoutAnimation) or the animation library the project already uses (add none yourself) at the profile's motion band.",
+      "check": [
+        "when maestro is installed and a simulator or emulator runs the app, a Maestro flow that opens the changed screen and runs `takeScreenshot: .crew-chief/check/<name>` (keep the flow file under .crew-chief/check/ too)",
+        "otherwise, with a booted iOS simulator (`xcrun simctl list devices booted` lists one): `xcrun simctl io <udid> screenshot .crew-chief/check/<name>.png`; with an Android emulator (`adb devices` lists an emulator-* serial): `adb -s <serial> exec-out screencap -p > .crew-chief/check/<name>.png`; the app must be running on it with the changed screen open"
+      ]
+    },
+    "capacitor": {
+      "label": "web (Capacitor or Ionic app)",
+      "kind": "web",
+      "extends": "web",
+      "detect": {
+        "priority": 25,
+        "any": [
+          {"file": "capacitor.config.ts"},
+          {"file": "capacitor.config.json"},
+          {"file": "capacitor.config.js"},
+          {"file": "package.json", "grep": "\"@capacitor/core\"[[:space:]]*:|\"@ionic/"}
+        ],
+        "contradicts": ["web"]
+      },
+      "polishExtra": [
+        "in the app shell (Capacitor or Ionic on a phone): touch targets are at least 48x48 dp on Android (Material) and 44x44 pt on iOS (Apple HIG), with at least 8 dp between them",
+        "in the app shell: content and controls stay inside the safe area and the window insets (status bar, notch or Dynamic Island, home indicator, Android navigation bar)"
+      ]
+    },
+    "flutter": {
+      "label": "Flutter",
+      "kind": "native",
+      "detect": {
+        "priority": 30,
+        "any": [
+          {"file": "pubspec.yaml", "grep": "^[[:space:]]+flutter:|sdk:[[:space:]]*[\"']?flutter"}
+        ]
+      },
+      "catalog": "flutter",
+      "polish": [
+        "touch targets are at least 48x48 dp on Android (Material) and 44x44 pt on iOS (Apple HIG), with at least 8 dp between them",
+        "on Android, edge-to-edge is enforced once the app targets SDK 35 or later: handle the window insets so the system bars never cover content"
+      ],
+      "reduceMotion": "MediaQuery.disableAnimations only follows Android's remove-animations setting; on iOS reduced motion is a separate flag (dart:ui AccessibilityFeatures.reduceMotion) that does not set disableAnimations, so check both",
+      "motion": "Motion: no web animation skills here. Build motion with Flutter's own animation APIs (implicit animations, AnimationController, Hero, page route transitions) at the profile's motion band.",
+      "check": [
+        "run the project's widget tests with golden files (`flutter test`, matchesGoldenFile) for the changed widgets: they work without a device",
+        "or, when `flutter devices` lists a running emulator or simulator (not a physical device, not a desktop or Chrome target), run the app with `flutter run -d <id>`, open the changed screen and take `flutter screenshot -d <id> --out=.crew-chief/check/<name>.png`"
+      ]
+    },
+    "kmp": {
+      "label": "Kotlin or Compose Multiplatform (Android and iOS)",
+      "kind": "native",
+      "detect": {
+        "priority": 35,
+        "any": [
+          {"file": "build.gradle.kts", "grep": "org\\.jetbrains\\.kotlin\\.multiplatform|kotlin\\(\"multiplatform\"\\)|org\\.jetbrains\\.compose|kotlinMultiplatform|composeMultiplatform"},
+          {"file": "gradle/libs.versions.toml", "grep": "org\\.jetbrains\\.kotlin\\.multiplatform|org\\.jetbrains\\.compose"},
+          {"file": "composeApp/build.gradle.kts", "grep": "multiplatform|kotlinMultiplatform"},
+          {"file": "shared/build.gradle.kts", "grep": "multiplatform|kotlinMultiplatform"}
+        ],
+        "contradicts": ["android"]
+      },
+      "catalog": "android-compose",
+      "skills": {
+        "recommend": [
+          {"name": "android/skills (Google's Android skills: adaptive layouts, edge-to-edge, Compose performance, testing setup; its README says basic Compose practice is not covered)", "source": "android/skills (Apache-2.0; installed with the Android CLI, not npx; where it installs was not verified)", "install": "android skills add <name>"}
+        ]
+      },
+      "polish": [
+        "touch targets are at least 48x48 dp on Android (Material) and 44x44 pt on iOS (Apple HIG), with at least 8 dp between them",
+        "on Android, edge-to-edge is enforced once the app targets SDK 35 or later: handle the window insets so the system bars never cover content",
+        "check the Android and the iOS hints: the shared UI must work with both platforms' conventions"
+      ],
+      "reduceMotion": "on Android respect the system's animator duration scale and remove-animations setting, on iOS the Reduce Motion setting; check how the animation APIs you use read them (the exact APIs were not verified)",
+      "motion": "Motion: no web animation skills here. Build motion with Compose's own animation APIs (animate*AsState, AnimatedVisibility, AnimatedContent) at the profile's motion band.",
+      "check": [
+        "Android side: when `adb devices` lists an emulator (an emulator-* serial), run the app on it, open the changed screen and take `adb -s <serial> exec-out screencap -p > .crew-chief/check/<name>.png`",
+        "iOS side: when a simulator is booted (`xcrun simctl list devices booted` lists one), run the app on it, open the changed screen and take `xcrun simctl io <udid> screenshot .crew-chief/check/<name>.png`",
+        "when the project already has JVM screenshot tests (Paparazzi or Roborazzi), run them as they are; do not add either library yourself"
+      ]
+    },
+    "android": {
+      "label": "Android (Jetpack Compose or XML views)",
+      "kind": "native",
+      "detect": {
+        "priority": 40,
+        "any": [
+          {"file": "app/src/main/AndroidManifest.xml"},
+          {"file": "src/main/AndroidManifest.xml"},
+          {"file": "build.gradle.kts", "grep": "com\\.android\\.(application|library)|android[.-](application|library)"},
+          {"file": "build.gradle", "grep": "com\\.android\\.(application|library)|android[.-](application|library)"},
+          {"file": "app/build.gradle.kts", "grep": "com\\.android\\.(application|library)|android[.-](application|library)"},
+          {"file": "app/build.gradle", "grep": "com\\.android\\.(application|library)|android[.-](application|library)"},
+          {"file": "gradle/libs.versions.toml", "grep": "com\\.android\\.(application|library)"}
+        ]
+      },
+      "catalog": "android-compose",
+      "skills": {
+        "recommend": [
+          {"name": "android/skills (Google's Android skills: adaptive layouts, edge-to-edge, Compose performance, XML-to-Compose migration, testing setup; its README says basic Compose practice is not covered)", "source": "android/skills (Apache-2.0; installed with the Android CLI, not npx; where it installs was not verified)", "install": "android skills add <name>"}
+        ]
+      },
+      "polish": [
+        "touch targets are at least 48x48 dp, with at least 8 dp between them (Android accessibility guidance, Material)",
+        "edge-to-edge is enforced once the app targets SDK 35 or later: handle the window insets so the system bars never cover content",
+        "text sizes in sp so they follow the system font scale"
+      ],
+      "reduceMotion": "respect the system's animator duration scale and remove-animations setting; check how the animation API you use reads it (the exact API was not verified)",
+      "motion": "Motion: no web animation skills here. Build motion with the platform's own animation APIs (Compose: animate*AsState, AnimatedVisibility, AnimatedContent; XML views: the view and transition animation framework) at the profile's motion band.",
+      "check": [
+        "when `adb devices` lists an emulator (an emulator-* serial), install and run the app, open the changed screen and take `adb -s <serial> exec-out screencap -p > .crew-chief/check/<name>.png`",
+        "when the project already has Compose screenshot tests (Paparazzi or Roborazzi run on the JVM, no device), run them as they are; do not add either library yourself"
+      ]
+    },
+    "swiftui-macos": {
+      "_comment": "A SwiftUI app for the Mac only (review fix 2026-11-28: a macOS app was told to use the iOS simulator, 44 pt touch targets and safe areas). Found by a macOS target (project.yml platform macOS or a macOS deployment target, MACOSX_DEPLOYMENT_TARGET or SDKROOT macosx in the Xcode project, .macOS( in Package.swift) plus a SwiftUI import; an iOS marker in the same files vetoes it (detect.none), so a project with both targets stays swiftui unless the brief has one of the overrideWords. Extends swiftui (skills, catalog, reduce motion, motion line); its mobile object replaces the phone items of the shared mobile section. screencapture -x (no sound), -o (no window shadow) and -l <windowid> are from its man page; the window number from CGWindowListCopyWindowInfo (kCGWindowNumber) is the Quartz Window Services API.",
+      "label": "SwiftUI (macOS)",
+      "kind": "native",
+      "extends": "swiftui",
+      "detect": {
+        "priority": 49,
+        "any": [
+          {"file": "project.yml", "grep": "platform:[[:space:]]*\\[?[[:space:]]*macOS|^[[:space:]]+macOS:[[:space:]]*[\"']?[0-9]"},
+          {"file": "*.xcodeproj/project.pbxproj", "grep": "MACOSX_DEPLOYMENT_TARGET|SDKROOT = macosx|SUPPORTED_PLATFORMS = macosx"},
+          {"file": "Package.swift", "grep": "\\.macOS\\("}
+        ],
+        "none": [
+          {"file": "project.yml", "grep": "platform:[[:space:]]*\\[?[^]#]*iOS|^[[:space:]]+iOS:[[:space:]]*[\"']?[0-9]"},
+          {"file": "*.xcodeproj/project.pbxproj", "grep": "IPHONEOS_DEPLOYMENT_TARGET|SDKROOT = iphoneos"},
+          {"file": "Package.swift", "grep": "\\.iOS\\("}
+        ],
+        "source": {"name": "*.swift", "grep": "^[[:space:]]*(@preconcurrency[[:space:]]+)?import[[:space:]]+SwiftUI", "depth": 6, "max": 300},
+        "contradicts": ["swiftui"]
+      },
+      "overrideWords": ["macos", "macos app*", "mac app*", "menu bar app*", "menubar app*", "mac uygulama*", "macos uygulama*"],
+      "polish": [
+        "pointer and keyboard: every action works with the mouse or trackpad and from the keyboard (Tab between controls, Return for the default button, Escape to cancel, standard shortcuts such as Command-W, Command-comma for Settings)",
+        "menu bar and commands: the app's actions are in the menu bar with their shortcuts (SwiftUI .commands); a menu bar app (LSUIElement, MenuBarExtra) keeps its menu short and has a way to quit",
+        "window resizing: the window has a sensible minimum size (.frame(minWidth:minHeight:)) and the layout reflows when it grows or shrinks, with no clipped or overlapping content",
+        "toolbar and sidebar follow the Mac's conventions: toolbar items for frequent actions, a sidebar (NavigationSplitView) for navigation in a multi-section app",
+        "the keyboard focus ring is visible on the focused control and focus moves in a sensible order",
+        "hover states on clickable custom controls, and a help tooltip (.help) on icon-only buttons",
+        "dark mode and the accent colour work: semantic system colours, no hard-coded colour values",
+        "accessibility: VoiceOver labels on icon-only controls, and text that stays readable at the system's larger text settings"
+      ],
+      "check": [
+        "build and run the app (the project's own scheme or run script), open the changed window, find its window number (CGWindowListCopyWindowInfo lists kCGWindowNumber per kCGWindowOwnerName; a few lines of Swift in a temp file run with `swift`) and take `screencapture -x -o -l <windowid> .crew-chief/check/<name>.png`",
+        "screencapture needs the Screen Recording permission for the terminal or app that runs it: a missing permission gives an image with no window content or an error; then report `visual check NOT run: <reason>` instead of a shot",
+        "when the project already has snapshot tests for its views, run them as they are; do not add a snapshot library yourself"
+      ],
+      "mobile": {
+        "polish": [],
+        "checkSetup": [
+          "first `mkdir -p .crew-chief/check`; take window shots of the app under test only, never of the whole screen or of other apps' windows; never quit or reset the user's other apps or delete the app's data to get a clean state: report the error instead"
+        ],
+        "bands": [
+          {"range": "0-1", "delivers": "no motion: colour and opacity changes on hover, press and focus only"},
+          {"range": "2-3", "delivers": "hover and press feedback on every clickable control and the system's standard window, sheet and popover transitions"},
+          {"range": "4-6", "delivers": "everything in 2-3, plus a staggered entrance of the main window's content, a micro-interaction on every interactive control, one ambient loop and choreographed transitions between states or sidebar sections"},
+          {"range": "7-8", "delivers": "everything in 4-6, plus interruptible, gesture-driven transitions (trackpad) and matched-geometry transitions between views"},
+          {"range": "9-10", "delivers": "everything in 7-8, plus a continuous animated scene (custom drawing, Metal or a 3D view)"}
+        ],
+        "durations": "Apple's HIG gives no numbers: keep feedback brief and never make people wait for an animation before they can act.",
+        "bannedDefaults": [
+          "hard-coded colours instead of the system's semantic colours and the user's accent colour",
+          "fixed text sizes that ignore the system text settings",
+          "iPhone patterns in a Mac window: a bottom tab bar, oversized touch-sized controls, full-screen sheets for small choices, no menu bar commands",
+          "web patterns in a Mac window: a website-style top navigation bar or footer, small text links as the main buttons",
+          "purple or indigo-to-blue gradients",
+          "a cream or beige background",
+          "a terracotta or orange accent colour",
+          "three equal feature cards in a row"
+        ],
+        "bannedNote": "These are Claude's habitual defaults in a Mac app, and iPhone or web habits that do not fit one; the system font is fine. Avoid them unless the project profile, DESIGN.md, the brief or the user's own references choose them. Derive type, colour and layout from the audience and the subject instead, and name the direction you chose and why."
+      }
+    },
+    "swiftui": {
+      "label": "SwiftUI",
+      "kind": "native",
+      "detect": {
+        "priority": 50,
+        "any": [
+          {"file": "Package.swift"},
+          {"file": "*.xcodeproj"},
+          {"file": "*.xcworkspace"},
+          {"file": "project.yml", "grep": "platform:[[:space:]]*\\[?[^]#]*iOS|^[[:space:]]+iOS:[[:space:]]*[\"']?[0-9]"}
+        ],
+        "source": {"name": "*.swift", "grep": "^[[:space:]]*(@preconcurrency[[:space:]]+)?import[[:space:]]+SwiftUI", "depth": 6, "max": 300}
+      },
+      "catalog": "swiftui",
+      "skills": {
+        "recommend": [
+          {"name": "swiftui-pro", "source": "twostraws/SwiftUI-Agent-Skill (MIT)", "install": "claude plugin marketplace add twostraws/SwiftUI-Agent-Skill && claude plugin install swiftui-pro@swiftui-agent-skill` or `npx skills add https://github.com/twostraws/swiftui-agent-skill --skill swiftui-pro -g -a claude-code -y"},
+          {"name": "swiftui-expert-skill", "source": "AvdLee/SwiftUI-Agent-Skill (MIT; it ships Python profiling scripts, read them first)", "install": "npx skills@latest add https://github.com/avdlee/swiftui-agent-skill --skill swiftui-expert-skill -g -a claude-code -y"}
+        ]
+      },
+      "polish": [
+        "touch targets are at least 44x44 pt (Apple HIG)"
+      ],
+      "reduceMotion": "read the accessibility reduce-motion environment value (check its exact name in the SDK) and reduce automatic and repetitive animation, including zooming, scaling and peripheral motion (Apple HIG)",
+      "motion": "Motion: no web animation skills here. Build motion with SwiftUI's own animation APIs (withAnimation, .animation, transitions, matchedGeometryEffect, PhaseAnimator) at the profile's motion band.",
+      "check": [
+        "when a simulator is booted (`xcrun simctl list devices booted` lists one), build and run the app on it, open the changed screen and take `xcrun simctl io <udid> screenshot .crew-chief/check/<name>.png`"
+      ]
+    },
+    "web": {
+      "label": "web",
+      "kind": "web",
+      "detect": {
+        "priority": 90,
+        "any": [
+          {"file": "package.json"},
+          {"file": "index.html"}
+        ]
+      },
+      "overrideWords": ["web app*", "website*", "landing page*", "css", "tailwind*", "next.js", "nextjs", "react web", "html"],
+      "profileSkills": true,
+      "byProfile": {
+        "lively": ["crew-chief:animation-performance"],
+        "immersive": ["crew-chief:animation-performance"]
+      },
+      "designerOnly": ["crew-chief:design-taste-frontend"],
+      "redesign": ["crew-chief:design-taste-frontend"]
+    },
+    "mobile-generic": {
+      "label": "native app (platform not recognised)",
+      "kind": "native",
+      "detect": {"priority": 95},
+      "polish": [
+        "touch targets are at least 48x48 dp on Android (Material) and 44x44 pt on iOS (Apple HIG), with at least 8 dp between them"
+      ],
+      "reduceMotion": "read the platform's reduce-motion setting (iOS Reduce Motion, Android remove animations and the animator duration scale); check how the framework exposes it",
+      "motion": "Motion: no web animation skills here. Build motion with the framework's own animation APIs at the profile's motion band.",
+      "check": [
+        "with a booted iOS simulator (`xcrun simctl list devices booted` lists one): `xcrun simctl io <udid> screenshot .crew-chief/check/<name>.png`; with an Android emulator (`adb devices` lists an emulator-* serial): `adb -s <serial> exec-out screencap -p > .crew-chief/check/<name>.png`; the app must be running on it with the changed screen open"
+      ]
+    },
+    "unknown": {
+      "label": "not detected"
+    },
+    "webMotionSkills": ["crew-chief:animate", "crew-chief:choreograph", "crew-chief:remove-animations", "crew-chief:web-3d-perf", "crew-chief:animation-performance"],
+    "briefWords": {
+      "_comment": "A brief that names a platform picks it in a mixed project (only among the platforms the project has); when nothing is detected it sets the platform (by detect.priority: expo, react-native, capacitor, flutter, kmp, android, swiftui, web, mobile-generic). Only explicit framework or site-type words: everyday words (hero, ios, android, compose, expo, kotlin, site, web, sayfa) are left out on purpose, since Flutter has a Hero widget, a cross-platform app mentions iOS and Android, docker has compose and a trade fair is an expo. Matched case-insensitively as whole words; a trailing * matches a word prefix.",
+      "expo": ["expo router", "expo-router", "expo go", "eas build"],
+      "react-native": ["react native", "react-native"],
+      "capacitor": ["capacitor", "ionic"],
+      "flutter": ["flutter", "dart"],
+      "kmp": ["compose multiplatform", "kotlin multiplatform"],
+      "android": ["jetpack compose", "android studio", "androidx", "native android", "android native"],
+      "swiftui": ["swiftui", "swift ui", "swift", "xcode*"],
+      "swiftui-macos": ["macos", "mac app*", "macos app*", "menu bar app*"],
+      "web": ["react", "next.js", "nextjs", "css", "tailwind*", "html", "vue", "svelte", "landing*", "portfolio*", "website*", "web app*", "react web", "tanıtım sayfa*", "yeni site*", "redesign*"],
+      "mobile-generic": ["mobile app", "mobile apps", "native app*", "mobil uygulama*", "ios app*", "android app*", "iphone app*"]
+    }
+  },
+  "mobile": {
+    "_comment": "Shared by every native platform (kind native) in place of the web texts. Each figure is backed by the research report research-mobile-ui (2026-11-26): 44x44 pt and 200 percent text, safe area, adaptive colours, reduce motion from Apple's HIG; 48x48 dp with 8 dp from Google's Android accessibility help; edge-to-edge from targetSdk 35 from developer.android.com; Flutter and React Native reduce-motion APIs from their API docs. Not verified in that report, so worded as a check or left out: iOS back gesture and tab bar details, Android predictive back, RTL specifics, the SwiftUI and Android reduce-motion API names, Flutter and React Native safe-area APIs. durations: the Material 3 token range is from material-components-android docs/theming/Motion.md; using the short tokens for feedback and the medium ones for screen transitions is an inference, not a Material rule.",
+    "polish": [
+      "content and controls stay inside the safe area and the system window insets (status bar, notch or Dynamic Island, home indicator, navigation bar, on-screen keyboard)",
+      "text scales with the system font size setting, and the layout survives text enlarged to at least 200 percent (Apple HIG) without clipping or overlap",
+      "dark mode works: adaptive system or theme colours, no hard-coded colour values",
+      "navigation and back follow the platform's own conventions (system back on Android, back navigation on iOS): check them on the platform instead of assuming; this list does not spell out the details"
+    ],
+    "bands": [
+      {"range": "0-1", "delivers": "no motion: colour and opacity changes on press and focus only"},
+      {"range": "2-3", "delivers": "press feedback on every tappable control and the platform's standard screen transitions"},
+      {"range": "4-6", "delivers": "everything in 2-3, plus a staggered entrance of the first screen's content, a micro-interaction on every interactive control, one ambient loop and choreographed transitions between states or sections"},
+      {"range": "7-8", "delivers": "everything in 4-6, plus gesture-driven, interruptible transitions and shared-element transitions between screens"},
+      {"range": "9-10", "delivers": "everything in 7-8, plus a continuous animated scene (custom drawing or a 3D view)"}
+    ],
+    "durations": "Duration hint, not a rule: Material 3's duration tokens run from 50 ms (short1) to 1000 ms (extraLong4); keep feedback at the short end and screen transitions in the medium range. Apple's HIG gives no numbers: keep feedback brief and never make people wait for an animation before they can act.",
+    "checkSetup": [
+      "first `mkdir -p .crew-chief/check`; use an emulator or simulator only, never a physical device unless the brief says so; pass the target explicitly (`adb -s <serial>`, `flutter -d <id>`, the simulator's <udid> in `xcrun simctl`; `booted` only when exactly one simulator is booted); never uninstall the app or clear its data (`adb uninstall`, `pm clear`, `xcrun simctl uninstall`) to get past a signature or install error: report the error instead"
+    ],
+    "bannedDefaults": [
+      "hard-coded colours instead of the platform's semantic or adaptive theme colours",
+      "fixed text sizes that ignore the system text scale",
+      "web patterns on a phone screen: hover-only affordances, a website-style top navigation bar or footer, small text links as the main buttons",
+      "purple or indigo-to-blue gradients",
+      "a cream or beige background",
+      "a terracotta or orange accent colour",
+      "three equal feature cards in a row"
+    ],
+    "bannedNote": "These are Claude's habitual defaults on a phone and web habits that do not fit one; the platform's system font is fine. Avoid them unless the project profile, DESIGN.md, the brief or the user's own references choose them. Derive type, colour and layout from the audience and the subject instead, and name the direction you chose and why.",
+    "check": [
+      "shots go under .crew-chief/check/ or the OS temp folder, never into the project source; open each with Read and look at it",
+      "run the project's existing golden or screenshot tests as they are; do not record or update reference images unless the task asks",
+      "compare the animations the screen has with the chosen motion band's list: nothing above the band, and name the band items you left out, each with a reason",
+      "if no method can run (no device or simulator, a tool missing), write `visual check NOT run: <reason>` in the report and never claim a visual check you did not do"
+    ],
+    "report": "The report lists the method used, the shot paths (or the NOT run line with its reason) and the band check (the band items included, and the ones left out with a reason)."
+  },
+  "briefTriggered": {
+    "_comment": "Web only: a skill named to the agent only when the brief has one of these words (case-insensitive, Turkish and English; a trailing * matches a word prefix). The brief is matched in the PreToolUse Agent hook and never stored or shown: only the matched skill names reach the SubagentStart note.",
+    "crew-chief:animation-performance": ["animate", "animated", "animating", "animation*", "motion", "transition*", "hareket", "hareketli", "hareketler*", "animasyon*", "geçiş*", "gecis*"],
+    "crew-chief:thesvg": ["logo*", "brand", "brands", "branding", "icon pack*", "svg icon*", "marka*", "ikon*"],
+    "crew-chief:design-taste-frontend": ["landing*", "portfolio*", "portföy*", "redesign*", "new site", "new website", "hero", "yeni site*", "tanıtım sayfa*"]
+  },
+  "uiGate": {
+    "_comment": "scripts/ui-brief-check.sh holds a brief for a writing agent only when it is about building or restyling an interface (scripts/ui-lib.sh ui_gate_is_ui; user decision 2026-11-27, after 16 holds on implementer-hard for engine, data and test work that only mentioned UI words; tightened after review the same day). In order: (1) UI when a named file is a UI file: a .tsx .jsx .vue .svelte .css .scss .html file, any file with a uiFolders folder in its path, or a .dart .swift .kt file whose path has a viewStems word. (2) UI when a work verb is within three words of a UI noun (either order; words inside file paths and a noun followed by a nounNotBefore word, such as screen size, page count or pages API, do not count). (2b) review fix 2026-11-28, checked before (2): not UI when the brief says so (noUi: \"no UI\", \"UI olmadan\") and names no UI file; not UI when every named file is non-UI or a test file and at least one is a test file (\"update the widget tests in test/cart_test.dart\"). Before (2) the text also loses the nounNever words (sayfalama), a noun after a nounNotAfter word (SQL view, database view), and view/views (viewNouns) when every named file is backend code (.py .rb .php .go .java .cs .sql, so Django views.py) or the brief has a viewNotWith word (SQL, Postgres). (2c) UI when a styleVerbs verb is within three words of a softNouns noun (polish the checkout flow; flow and form never count with add, fix or update). A .dart .swift .kt file is a view only when its name ends in a viewStems word (plural allowed) at a word boundary: start, _ . -, or a camelCase hump (SettingsView.swift, onboarding_screen.dart; not ReviewRepository.kt, pager.dart, UserViewModel.swift, order_vm.dart). (3) Not UI when every named file is non-UI: a nonUiFolders folder in its path, a notes or data file (.md .mdx .txt .json .csv .yml .yaml .toml .lock) in any other folder (2026-12-01, after a research brief naming arastirma/X1.md-style files was held), or a root .md file such as README.md (a root .md does not count in a brief that says no code is written). (4) Otherwise the old UI keyword detection decides, on the text without file paths, and without the weakWords (framework names) when the brief names files. The verb rule runs before the folder rule so a brief like \"redesign the landing page; copy in data/copy.json\" is still held; the nounNotBefore words keep \"the page count in api/report.py\" out. (2d) 2026-12-02, browser and research briefs: noUi also takes \"UI geliştirme değil\", \"not UI work\", \"no code\", \"research only\", \"web araştırma\" and the like; \"ekran görüntüsü\" (screenshot) is in nounNever. Browser context: the brief names files, every one is non-UI, and it has a browserWords word or a mcp__claude-in-chrome__ tool name; there those words and tool names are dropped before (2), and a browserWeakVerbs verb (add, update, ekle) counts with a browserPageNouns noun (page, site, sayfa) only when the verb comes first (\"add a settings page\" is held, \"open the pricing page and add each plan to docs/x.json\" passes), and a browserWeakVerbsObjectFirst verb (Turkish ekle, güncelle) only right after the noun, at most one word between (\"ayarlar sayfasını güncelle\" is held, \"her sayfayı aç, sonucu dosyaya ekle\" passes); build, create, design, yap and the other work verbs count in either order. A brief with no named file is never in browser context, so \"build the settings page and test it in Chrome\" is held. Words: case-insensitive, whole words, a trailing * matches a word prefix.",
+    "workVerbs": ["build", "port", "create", "make", "design", "redesign", "restyle", "style", "implement", "revamp", "rework", "polish", "lay out", "add", "change", "update", "fix", "improve", "tasarla*", "yeniden tasarla*", "yap", "yapın", "yapalım", "yenile*", "oluştur*", "hazırla*", "düzenle*", "ekle*", "değiştir*", "güncelle*", "düzelt*", "iyileştir*", "çevir*", "büyüt*", "küçült*", "renklendir*"],
+    "styleVerbs": ["design", "redesign", "restyle", "style", "polish", "revamp", "lay out", "tasarla*", "yeniden tasarla*", "renklendir*"],
+    "uiNouns": ["page", "pages", "screen", "screens", "landing*", "homepage", "home page", "website", "web site", "component", "components", "layout", "hero", "navbar", "sidebar", "modal", "widget", "view", "views", "dashboard", "theme", "button*", "ui", "user interface", "form", "forms", "dark mode", "light mode", "sayfa*", "ekran*", "arayüz*", "buton*", "tema*", "koyu mod*", "karanlık mod*"],
+    "softNouns": ["flow", "flows", "form", "forms"],
+    "nounNotBefore": ["count", "counts", "size", "sizes", "api", "table", "tables", "reader", "recording", "registry", "test", "tests", "testing", "validation", "validator*", "handler*", "submission*", "parser", "parsing", "data", "sayı*", "sayi*", "boyut*"],
+    "nounNotAfter": ["sql", "postgres", "postgresql", "database", "db", "materialized", "materialised", "mysql", "sqlite", "django"],
+    "nounNever": ["sayfalama*", "sayfalandır*", "sayfala", "ekran görüntü*", "ekran goruntu*"],
+    "viewNouns": ["view", "views"],
+    "viewNotWith": ["sql", "postgres*", "postgresql", "mysql", "sqlite", "materialized view*", "materialised view*", "database view*", "db view*"],
+    "noUi": ["no ui", "not ui", "non-ui", "non ui", "without ui", "without any ui", "no user interface", "not a ui task", "ui is not involved", "ui not involved", "no ui involved", "ui olmadan", "arayüz olmadan", "arayüzsüz", "arayüzle ilgisi yok", "arayüzle ilgili değil", "arayüze dokunma*", "ui geliştirme değil", "ui gelistirme degil", "ui işi değil", "ui isi degil", "kod yazma yok", "not ui work", "no code", "research only", "research-only", "web araştırma*", "web arastirma*"],
+    "uiFolders": ["components", "screens", "pages", "views", "widgets", "ui", "styles", "theme", "layouts", "sections"],
+    "nonUiFolders": ["scripts", "data", "test", "tests", "docs", "server", "api", "backend", "db", "migrations", ".github", "config"],
+    "viewStems": ["view", "screen", "page", "widget", "component", "layout", "activity", "fragment", "ekran", "ekrani", "ekranı", "sayfa", "sayfasi", "sayfası"],
+    "weakWords": ["swiftui", "swift ui", "vue", "svelte", "tailwind*", "electron", "tauri", "react native", "react-native", "expo", "flutter", "next.js", "nextjs", "react"],
+    "browserWords": ["chrome", "google chrome", "chromium", "claude in chrome", "claude-in-chrome", "browser*", "tarayıcı*", "tarayici*", "sekme*", "browser tab*", "new tab*", "screenshot*", "ekran görüntü*", "ekran goruntu*", "arama kutu*", "search box*", "search field*"],
+    "browserPageNouns": ["page", "pages", "web page*", "webpage*", "site", "sites", "website*", "web site*", "sayfa*"],
+    "browserWeakVerbs": ["add", "change", "update", "fix", "improve"],
+    "browserWeakVerbsObjectFirst": ["ekle*", "değiştir*", "güncelle*", "düzelt*", "iyileştir*"]
+  },
   "aliases": {"static-minimal": "calm", "clean-practical": "lively", "performance-3d": "immersive"},
   "profiles": {
     "immersive": {
-      "label": {"en": "Immersive 3D: a real WebGL scene within a performance budget", "tr": "Sürükleyici 3D: gerçek WebGL sahne, performans bütçeli"},
+      "label": {"en": "Immersive: a real 3D scene is the main attraction", "tr": "Sürükleyici: asıl çekici öğe gerçek bir 3D sahne"},
+      "cost": {"en": "Cost: the most build and test work; heavier to load on phones", "tr": "Bedeli: en çok yapım ve test işi; telefonda yüklemesi daha ağır"},
       "skills": [
         "crew-chief:animate",
         "crew-chief:choreograph",
@@ -29,10 +406,11 @@
       ],
       "motion": 8,
       "perfBudget": "60 fps on a mid-range laptop, DPR capped at 2, scene lazy-loaded, paused offscreen and in a hidden tab, reduced-motion fallback",
-      "rule": "immersive means a real 3D scene: the hero or main scene is built with Three.js/WebGL (react-three-fiber when the project is React) following the web-3d-perf rules; a CSS or SVG imitation is not acceptable. If you cannot build real 3D (a constraint, no WebGL available), say so explicitly in your report with the reason instead of substituting."
+      "rule": "immersive means a real 3D scene on ONE surface only, the hero or the main scene, built with Three.js/WebGL (react-three-fiber when the project is React) following the web-3d-perf rules; the rest of the page follows the motion band. A CSS or SVG imitation is not acceptable. When the page type does not fit a 3D scene (docs, settings, a dashboard, a form), the designer may propose a lower profile under Questions and say why. If you cannot build real 3D (a constraint, no WebGL available), say so explicitly in your report with the reason instead of substituting."
     },
     "lively": {
-      "label": {"en": "Lively: measured animation, smooth transitions", "tr": "Canlı: ölçülü animasyon, akıcı geçişler"},
+      "label": {"en": "Lively: visible but light motion, smooth transitions", "tr": "Canlı: görünür ama hafif hareket, akıcı geçişler"},
+      "cost": {"en": "Cost: some extra build and test work; slightly heavier than calm", "tr": "Bedeli: biraz ek yapım ve test işi; sakinden biraz daha ağır"},
       "skills": [
         "crew-chief:animate"
       ],
@@ -40,7 +418,8 @@
       "perfBudget": "state and focus transitions 150-250 ms, transform and opacity only, no decorative loops"
     },
     "calm": {
-      "label": {"en": "Calm: almost no motion, fast and crisp", "tr": "Sakin: neredeyse hareketsiz, hızlı ve net"},
+      "label": {"en": "Calm: quiet, content-first, fast to load", "tr": "Sakin: sade, içerik önde, hızlı açılır"},
+      "cost": {"en": "Cost: the least build work; the page can feel still", "tr": "Bedeli: en az yapım işi; sayfa durağan hissettirebilir"},
       "skills": [
         "crew-chief:remove-animations"
       ],
@@ -140,7 +519,7 @@
     "three equal feature cards in a row",
     "a centred hero over a gradient mesh"
   ],
-  "bannedNote": "These are Claude's default look. Use one only when the project profile, DESIGN.md or the brief chooses it on purpose; otherwise pick a deliberate alternative and say what you chose.",
+  "bannedNote": "These are Claude's habitual defaults, to avoid unless the project profile, DESIGN.md, the brief or the user's own references choose them (a reference in cream and terracotta makes those allowed). Derive type, colour and layout from the audience and the subject instead, and name the direction you chose and why.",
   "logos": "Brand logos and service icons come from theSVG (the crew-chief:thesvg skill), never hand-drawn. Logos stay their owners' trademarks.",
   "polishChecklist": {
     "credit": "after jakub.kr, MIT (https://jakub.kr/writing/details-that-make-interfaces-feel-better), reworded",
@@ -157,11 +536,11 @@
       "no horizontal overflow at 360px width: header actions and CTAs must fit or collapse into a menu on mobile (check the header first)",
       "a fixed or sticky header never collides with the content scrolling under it: give it a backdrop (solid, blur or scrim) once the page scrolls, or hide it on scroll down; check it over the biggest headline and over every coloured section",
       "an icon's stroke weight matches the text beside it",
-      "enter and exit motion follows the motion level: 0-2 none beyond focus and state changes; 3-6 short fades and small moves (up to 250 ms), exits subtler than enters; 7-10 staged entrances with a stagger; always honour prefers-reduced-motion; interactions use CSS transitions so they can be interrupted, keyframes only for one-off sequences"
+      "enter and exit motion stays within the motion band above: small moves and short fades (up to about 250 ms), exits subtler than enters, prefers-reduced-motion honoured; interactions use CSS transitions so they can be interrupted, keyframes only for one-off sequences"
     ]
   },
   "motionBands": {
-    "_comment": "What a motion value means (user decision 2026-11-20, after a live 'lively, motion 5' page that only had 2 keyframes and a scroll reveal and read as level 2-3). A value inside a band must deliver that band's whole list, and every list includes the lists of the bands below it.",
+    "_comment": "What a motion value allows (user decision 2026-11-20, after a live 'lively, motion 5' page that only had 2 keyframes and a scroll reveal and read as level 2-3; changed 2026-11-27: a band is a ceiling and a menu, not a quota, after agents had to defend items that did not fit a native settings app). Every list includes the lists of the bands below it; the agent picks what serves the page and names what it left out and why.",
     "bands": [
       {"range": "0-1", "delivers": "no motion: colour and opacity changes on hover and focus only"},
       {"range": "2-3", "delivers": "scroll reveal of the sections, hover and press feedback"},
@@ -169,8 +548,9 @@
       {"range": "7-8", "delivers": "everything in 4-6, plus scroll-linked scenes, parallax and page or view transitions"},
       {"range": "9-10", "delivers": "everything in 7-8, plus a continuous scene and 3D/WebGL effects"}
     ],
-    "every": "In every band: a prefers-reduced-motion fallback, only compositor properties (transform and opacity), and the crew-chief:animation-performance rules.",
-    "rule": "A motion value inside a band must deliver that band's list; if one item cannot be delivered, say which and why in the report."
+    "every": "In every band: a prefers-reduced-motion fallback, only compositor properties (transform and opacity), and the crew-chief:animation-performance rules when the start note names that skill.",
+    "everyNative": "In every band: a fallback for the platform's reduce-motion setting, and the framework's own animation APIs (no web animation libraries).",
+    "rule": "The band is a ceiling and a menu, not a quota: stay at or under the motion value's band, use the items of its list that serve the page or screen, and list in the report the band items included and the ones left out, each with a reason."
   },
   "selfCheck": {
     "_comment": "Mandatory visual self-check before ui-implementer reports done (user decision 2026-11-20, after a live page that overflowed horizontally at 390px although the 360px rule was in the checklist).",
@@ -181,10 +561,10 @@
     "steps": [
       "run the crew-chief screenshot script (node <crew-chief>/scripts/ui-shot.mjs <url> .crew-chief/check <name> [--webgl]): it saves a 1440 desktop shot and a real 390 px mobile shot and prints the overflow at 1440, 390 and 360; shots go under .crew-chief/check/ or the OS temp folder, never in the project source; open them with Read. Plain headless Chrome --window-size cannot go below about 500 px, so its mobile shot is only a fallback (Node older than 22) and must be named as such in the report",
       "fix every horizontal overflow at 390 and 360 (document.documentElement.scrollWidth > window.innerWidth), header and CTAs first, and run the script again; the numbers go into the report",
-      "compare the animations the page has (keyframes, transitions, observers, ambient loops) with the chosen motion band's list and add what is missing, or state in the report why not",
+      "compare the animations the page has (keyframes, transitions, observers, ambient loops) with the chosen motion band's list: nothing above the band, and name the band items you left out, each with a reason",
       "if no headless browser exists, say so in the report and mark the check not verified"
     ],
-    "report": "The report lists the screenshot paths, the overflow numbers (width, scrollWidth, innerWidth) and the band check (each item of the band: present or missing and why).",
+    "report": "The report lists the screenshot paths, the overflow numbers (width, scrollWidth, innerWidth) and the band check (the band items included, and the ones left out with a reason).",
     "ignore": "Add .crew-chief/check/ to the project's .gitignore: it holds screenshots, not source."
   },
   "reference": {

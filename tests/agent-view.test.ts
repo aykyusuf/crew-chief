@@ -37,7 +37,8 @@ function harness(on: any, env: Record<string, string> = {}, notify: 'ok' | 'reje
     sent: [] as any[],
     sendResult: { isDelivered: true } as any,
     surfaces: ['desktop'] as string[],
-    store: {} as Record<string, unknown>,
+    // The ⓘ detail button (line.detail click, the default since 2026-12-03) is left out of these rows' button lists.
+    store: { cfg_line_detail: 'off' } as Record<string, unknown>,
     storeWrites: [] as string[],
   }
   mock.env(on, { CREW_CHIEF_SAVER: 'off', CREW_CHIEF_COMPACT: 'off', CREW_CHIEF_ADVISOR_OFFER: 'off', CREW_CHIEF_GUARD: 'off', CREW_CHIEF_ROW: 'off', CREW_CHIEF_ROW_MOD: 'off', CREW_CHIEF_UI: 'off', ...env })
@@ -356,7 +357,23 @@ test('/crew-agents again closes the pane and stops reading; /crew-panel agents s
 const BAND = { hasSurvey: false, isWorking: true, isCollapsed: false, maxRows: 30, bodyColumns: 100, scroll: { offset: 0, bodyRows: 29 }, view: {} }
 const mountBand = ($: any, over: Record<string, unknown> = {}, surface = 'desktop') =>
   $.ui.mount({ plugin: 'crew-chief', surface, component: 'AbovePrompt', props: { ...BAND, ...over }, viewport: { columns: 120, rows: 40, isFullscreen: false } })
-const keysOf = async (ui: any) => (await ui.findAll({ type: 'Button' })).filter((b: any) => b.key !== 'band-perf' && b.key !== 'band-saver-btn').map((b: any) => b.key)
+const keysOf = async (ui: any) => (await ui.findAll({ type: 'Button' })).filter((b: any) => b.key !== 'band-perf' && b.key !== 'band-saver-btn' && b.key !== 'band-settings-btn').map((b: any) => b.key)
+
+test('band: when even mini cards do not fit, the last line is "+N more ›" and a press opens the side pane at the first agent left out', async ($, on) => {
+  const s = harness(on, { CREW_CHIEF_UI: 'on' })
+  await start($)
+  for (let i = 1; i <= 8; i++) await spawn($, s, 'a' + i, 'crew-chief:scanner')
+  const ui = await mountBand($, { maxRows: 8, scroll: { offset: 0, bodyRows: 7 } })
+  const shown = (await ui.findAll({ type: 'Box' })).filter((b: any) => /^agentrow-/.test(b?.props?.key ?? b?.key ?? '')).length
+  expect(shown).toBeLessThan(8)
+  const more = await ui.find({ type: 'Button', key: 'band-more-btn' })
+  expect(more?.props?.label).toBe(`+${8 - shown} more ›`)
+  await ui.press({ key: 'band-more-btn' })
+  await settle()
+  expect(s.opened.map((o: any) => o.id)).toEqual(['crew-agent-view'])
+  expect(s.reads).toEqual(['a' + (shown + 1)])
+  await ui.unmount()
+})
 
 test('band: a press on an agent row opens the side pane on that agent; drawing reads nothing', async ($, on) => {
   const s = harness(on, { CREW_CHIEF_UI: 'on' })
@@ -389,21 +406,140 @@ test('band: a press on an agent row opens the side pane on that agent; drawing r
   await ui.unmount()
 })
 
-test('band: with panel.style text the row itself is the button; the terminal keeps plain rows', async ($, on) => {
+// User report (2026-11-29): "inspect" opened the pane, and pressing to close it did not close it. The inspect
+// button only ever opened (a second press refreshed), and the pane had no close control of its own.
+test('band: inspect again on the same agent closes the pane; the pane\'s own Close closes it; nothing opens it again', async ($, on) => {
+  const s = harness(on, { CREW_CHIEF_UI: 'on' })
+  await start($)
+  await spawn($, s, 'a1', 'crew-chief:implementer')
+  const ui = await mountBand($)
+  await ui.press({ key: 'open-a1' })
+  await settle()
+  expect(s.opened.map((o: any) => o.id)).toEqual(['crew-agent-view'])
+  await ui.press({ key: 'open-a1' })
+  await settle()
+  expect(s.closed).toEqual(['crew-agent-view'])
+  // Closed means closed: the agent's next steps and the pane's tick do not open it again.
+  await $.tool.call({ tool: 'Read', file_path: '/work/x', agentId: 'a1' })
+  await s.clock.advance(10_000)
+  await settle()
+  expect(s.opened.length).toBe(1)
+  // Open again, then the pane's own close button (role dismiss: the Desktop app's native close control).
+  await ui.press({ key: 'open-a1' })
+  await settle()
+  expect(s.opened.length).toBe(2)
+  const pane = await mountView($)
+  const close = await pane.find({ key: 'pane-close' })
+  expect(close?.props?.role).toBe('dismiss')
+  await pane.press({ key: 'pane-close' })
+  await settle()
+  expect(s.closed).toEqual(['crew-agent-view', 'crew-agent-view'])
+  await pane.unmount()
+  // A pane the engine dropped without the mod hearing of it (gone from $.ui.panes): the next inspect press opens it
+  // afresh instead of only refreshing a pane that is not there.
+  await ui.press({ key: 'open-a1' })
+  await settle()
+  expect(s.opened.length).toBe(3)
+  s.closed.push('crew-agent-view')
+  await ui.press({ key: 'open-a1' })
+  await settle()
+  expect(s.opened.length).toBe(4)
+  await ui.unmount()
+})
+
+// The Desktop draws a plain Button's label alone: with panel.style text the row's line (name, model, ...) sat inside
+// the button and only 'inspect' was seen. The line is now beside the button in the row, the button holds its label.
+const kidsOf = (el: any): any[] => (Array.isArray(el?.props?.children) ? el.props.children : Array.isArray(el?.children) ? el.children : [])
+const keyOfEl = (el: any) => el?.props?.key ?? el?.key
+const textsIn = (el: any): string[] => (typeof el === 'string' ? [el] : kidsOf(el).flatMap(textsIn))
+const findIn = (el: any, key: string): any => (keyOfEl(el) === key ? el : kidsOf(el).map((k: any) => findIn(k, key)).find(Boolean))
+
+test('band: with panel.style text the line sits beside the inspect button, not in it; the terminal keeps plain rows', async ($, on) => {
   const s = harness(on, { CREW_CHIEF_UI: 'on', CREW_CHIEF_PANEL_STYLE: 'text' })
   await start($)
   await spawn($, s, 'a1', 'crew-chief:implementer')
   const ui = await mountBand($)
   expect(await ui.find({ type: 'Svg' })).toBeUndefined()
-  const row = await ui.find({ key: 'open-a1' })
-  expect(row?.text).toContain('implementer')
+  const row = await ui.find({ type: 'Box', key: 'agentrow-a1' })
+  expect(row).toBeDefined()
+  const button = findIn(row, 'open-a1')
+  expect(button).toBeDefined()
+  // The name and the model are in the row, outside the button; the button says only its state and the hint.
+  const rowText = textsIn(row).join('')
+  expect(rowText).toContain('implementer')
+  expect(rowText).toMatch(/Opus 5\.5/)
+  const buttonText = textsIn(button).join('')
+  expect(buttonText).not.toContain('implementer')
+  expect(buttonText).not.toMatch(/Opus/)
+  expect(button.props?.label ?? button.label).toBe('▸ inspect ›')
+  expect((await ui.find({ key: 'open-a1' }))?.text).not.toContain('implementer')
   await ui.press({ key: 'open-a1' })
   await settle()
   expect(s.opened.map((o: any) => o.id)).toEqual(['crew-agent-view'])
   await ui.unmount()
   const term = await mountBand($, {}, 'terminal')
   expect(await term.find({ key: 'open-a1' })).toBeUndefined()
+  expect(await term.find({ type: 'Box', key: 'agentrow-a1' })).toBeUndefined()
   await term.unmount()
+})
+
+// ---- the close probe: whether the Desktop's own tab mark ever sends ui.close ----
+const why = async ($: any) => String((await $.command.run({ command: 'crew-ui', args: 'why' }))?.text ?? '')
+// The test's $ has no ui.close (Claude Code 2.1.333) and a test's hooks may not call $.ui.close ("its hooks module
+// does not call it"), so a person's close (origin person), a refused one or an unload cannot be raised here. The
+// pane's own Close button is the one close a test can make, and the mod's own $.ui.close does not run the mod's own
+// ui.close hook: the probe hears nothing from it, which is why the button clears the state itself.
+const closeFromPane = async ($: any) => {
+  const pane = await mountView($)
+  await pane.press({ key: 'pane-close' })
+  await settle()
+  await pane.unmount()
+}
+
+test('pane: its own Close clears it, a later turn does not open it again, and why says how it was drawn', async ($, on) => {
+  const s = harness(on, { CREW_CHIEF_UI: 'on' })
+  await start($)
+  await spawn($, s, 'a1', 'crew-chief:implementer')
+  await run($, 'crew-agents')
+  expect(s.opened.length).toBe(1)
+  let pane = await mountView($)
+  expect(await pane.find({ key: 'agent-a1' })).toBeDefined()
+  await pane.unmount()
+  await closeFromPane($)
+  expect(s.closed).toEqual(['crew-agent-view'])
+  // The state went with it: a drawing now has nothing to show but the reopen hint.
+  pane = await mountView($)
+  expect(await pane.find({ key: 'agent-a1' })).toBeUndefined()
+  await pane.unmount()
+  await finish($, 'a1', 30_000)
+  await $.turn.complete({ turnId: 'main', answer: 'ok', durationMs: 1000, isAborted: false, reason: 'answer' })
+  await s.clock.advance(10_000)
+  await settle()
+  expect(s.opened.length).toBe(1)
+  const text = await why($)
+  expect(text).toContain('\npane close: none heard yet ; ')
+  expect(text).toMatch(/agents pane: last drawn on desktop placement dock anchoredEdges n\/a; \d+ drawings/)
+})
+
+test('pane: minimized to a widget it draws the counts alone, no button or field', async ($, on) => {
+  const s = harness(on)
+  await start($)
+  await spawn($, s, 'a1', 'crew-chief:implementer')
+  await run($, 'crew-agents')
+  const pane = await $.ui.mount({
+    plugin: 'crew-chief',
+    surface: 'desktop',
+    component: 'Pane',
+    requestId: 'crew-agent-view',
+    props: { title: 'Agents', isFocused: false, bodyColumns: 30, placement: 'widget', anchoredEdges: ['bottom', 'right'], scroll: { offset: 0, bodyRows: 4 }, view: {} },
+    viewport: { columns: 120, rows: 40, isFullscreen: false },
+  } as any)
+  expect(await pane.find({ type: 'Button' })).toBeUndefined()
+  expect(await pane.find({ type: 'Input' })).toBeUndefined()
+  expect(await pane.find({ type: 'Text', text: /running/ })).toBeDefined()
+  await pane.unmount()
+  expect(await why($)).toContain('agents pane: last drawn on desktop placement widget anchoredEdges [bottom,right]; ')
+  expect(s.opened.length).toBe(1)
 })
 
 test('band: panel.click off leaves the rows as they were', async ($, on) => {
@@ -428,7 +564,7 @@ test('pane: one send control, the field\'s own; a message goes on submit, the fi
   expect(field).toBeDefined()
   expect(field?.props?.rows ?? 1).toBe(1) // a normal single-line field
   expect(field?.props?.submitLabel).toBe('Send')
-  expect((await keysOf(ui)).filter((k: string) => !k.startsWith('agent-'))).toEqual([]) // no second send button
+  expect((await keysOf(ui)).filter((k: string) => !k.startsWith('agent-') && k !== 'pane-close')).toEqual([]) // no second send button
   expect(await ui.find({ type: 'Text', text: /^Message to implementer$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^implementer sees the message at its next step\.$/ })).toBeDefined()
   expect(field?.props?.placeholder).toBe('Write a message…') // short: the Desktop app sizes the field itself
@@ -480,7 +616,7 @@ test('pane: a finished agent is restarted by the field\'s own "Restart and send"
   expect(await ui.find({ type: 'Text', text: /^Gönderince implementer yeniden başlar \(token harcar\)\.$/ })).toBeDefined()
   expect((await ui.find({ key: 'pane-msg-a1' }))?.props?.placeholder).toBe('Mesaj yaz…')
   expect((await ui.find({ key: 'pane-msg-a1' }))?.props?.submitLabel).toBe('Yeniden başlat ve gönder')
-  expect((await keysOf(ui)).filter((k: string) => !k.startsWith('agent-'))).toEqual([])
+  expect((await keysOf(ui)).filter((k: string) => !k.startsWith('agent-') && k !== 'pane-close')).toEqual([])
   const toasts = s.toasts.length
   await ui.input({ key: 'pane-msg-a1', text: 'one more thing' })
   await settle()
